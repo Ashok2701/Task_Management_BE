@@ -1,0 +1,689 @@
+// TEMA NEXUS – Enterprise Work Management
+// Prisma schema (PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum Role {
+  EMPLOYEE
+  TEAM_LEAD
+  DEPARTMENT_HEAD
+  MANAGEMENT
+  ADMIN
+}
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProjectStatus {
+  PLANNED
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  ON_HOLD
+  BLOCKED
+  PENDING_VERIFICATION
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskSource {
+  MANUAL
+  WHATSAPP
+  EMAIL
+  MEETING
+}
+
+enum TaskUpdateType {
+  COMMENT
+  PROGRESS
+  STATUS_CHANGE
+  NOTE
+}
+
+enum AssignmentRole {
+  OWNER
+  CONTRIBUTOR
+  REVIEWER
+}
+
+enum DependencyStatus {
+  ASSIGNED
+  ACKNOWLEDGED
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  CANCELLED
+}
+
+enum BlockerStatus {
+  OPEN
+  RESOLVED
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  REVIEWED
+  RETURNED
+}
+
+enum MeetingType {
+  CALL
+  MEETING
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum ActionItemStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_STATUS
+  TASK_UPDATED
+  TASK_OVERDUE
+  TASK_VERIFICATION
+  DEPENDENCY_ASSIGNED
+  DEPENDENCY_STATUS
+  BLOCKER_RAISED
+  BLOCKER_RESOLVED
+  MEETING_INVITE
+  ACTION_ITEM_ASSIGNED
+  SUBMISSION_REVIEWED
+  DRAFT_PENDING_REVIEW
+  SYSTEM
+}
+
+enum DeliveryChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum MessageSource {
+  WHATSAPP
+  EMAIL
+}
+
+enum InboundStatus {
+  RECEIVED
+  DRAFTED
+  IGNORED
+  CONVERTED
+}
+
+enum DraftStatus {
+  PENDING_REVIEW
+  CONFIRMED
+  REJECTED
+  MERGED
+}
+
+// ─────────────────────── Organisation & Access ───────────────────────
+
+model Department {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String   @unique
+  headId    String?
+  head      User?    @relation("DepartmentHead", fields: [headId], references: [id])
+  teams     Team[]
+  members   User[]   @relation("DepartmentMembers")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Team {
+  id           String           @id @default(uuid())
+  name         String           @unique
+  code         String           @unique
+  description  String?
+  departmentId String?
+  department   Department?      @relation(fields: [departmentId], references: [id])
+  leadId       String?
+  lead         User?            @relation("TeamLead", fields: [leadId], references: [id])
+  members      User[]           @relation("TeamMembers")
+  tasks        Task[]
+  dependencies TaskDependency[]
+  projects     Project[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model User {
+  id            String       @id @default(uuid())
+  employeeCode  String       @unique
+  name          String
+  email         String       @unique
+  phone         String?
+  designation   String?
+  passwordHash  String
+  role          Role         @default(EMPLOYEE)
+  status        RecordStatus @default(ACTIVE)
+  teamId        String?
+  team          Team?        @relation("TeamMembers", fields: [teamId], references: [id])
+  departmentId  String?
+  department    Department?  @relation("DepartmentMembers", fields: [departmentId], references: [id])
+  lastLoginAt   DateTime?
+  passwordChangedAt DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  ledTeams            Team[]              @relation("TeamLead")
+  headedDepartments   Department[]        @relation("DepartmentHead")
+  refreshTokens       RefreshToken[]
+  createdTasks        Task[]              @relation("TaskCreatedBy")
+  assignedTasks       Task[]              @relation("TaskAssignedTo")
+  taskUpdates         TaskUpdate[]
+  taskActivities      TaskActivity[]
+  assignmentsReceived TaskAssignment[]    @relation("AssignmentAssignee")
+  assignmentsGiven    TaskAssignment[]    @relation("AssignmentAssigner")
+  dependenciesRequested TaskDependency[]  @relation("DependencyRequester")
+  dependenciesAssigned  TaskDependency[]  @relation("DependencyAssignee")
+  blockersRaised      Blocker[]           @relation("BlockerRaisedBy")
+  blockersOwned       Blocker[]           @relation("BlockerOwner")
+  blockersResolved    Blocker[]           @relation("BlockerResolvedBy")
+  submissions         DailySubmission[]   @relation("SubmissionAuthor")
+  submissionsReviewed DailySubmission[]   @relation("SubmissionReviewer")
+  meetingsOrganized   Meeting[]           @relation("MeetingOrganizer")
+  meetingParticipations MeetingParticipant[]
+  actionItems         MeetingActionItem[]
+  notifications       Notification[]
+  attachments         Attachment[]
+  auditLogs           AuditLog[]
+  clientsManaged      Client[]
+  projectsOwned       Project[]
+  draftsReviewed      TaskDraft[]         @relation("DraftReviewer")
+  draftsSuggested     TaskDraft[]         @relation("DraftSuggestedAssignee")
+
+  @@index([teamId])
+  @@index([departmentId])
+  @@index([role])
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  createdIp  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ─────────────────────── Clients & Projects ───────────────────────
+
+model Client {
+  id               String       @id @default(uuid())
+  code             String       @unique
+  name             String       @unique
+  industry         String?
+  contactName      String?
+  contactEmail     String?
+  contactPhone     String?
+  address          String?
+  notes            String?
+  status           RecordStatus @default(ACTIVE)
+  accountManagerId String?
+  accountManager   User?        @relation(fields: [accountManagerId], references: [id])
+  projects         Project[]
+  tasks            Task[]
+  meetings         Meeting[]
+  drafts           TaskDraft[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+}
+
+model Project {
+  id          String        @id @default(uuid())
+  code        String        @unique
+  name        String
+  description String?
+  clientId    String
+  client      Client        @relation(fields: [clientId], references: [id])
+  ownerId     String?
+  owner       User?         @relation(fields: [ownerId], references: [id])
+  teams       Team[]
+  status      ProjectStatus @default(ACTIVE)
+  startDate   DateTime?
+  endDate     DateTime?
+  tasks       Task[]
+  meetings    Meeting[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([clientId, name])
+  @@index([clientId])
+}
+
+// ───────────────────────────── Tasks ─────────────────────────────
+
+model Task {
+  id              String       @id @default(uuid())
+  taskCode        String       @unique // human-readable unique Task ID e.g. TN-2026-000042
+  title           String
+  description     String
+  clientId        String?
+  client          Client?      @relation(fields: [clientId], references: [id])
+  projectId       String?
+  project         Project?     @relation(fields: [projectId], references: [id])
+  createdById     String
+  createdBy       User         @relation("TaskCreatedBy", fields: [createdById], references: [id])
+  assignedToId    String?
+  assignedTo      User?        @relation("TaskAssignedTo", fields: [assignedToId], references: [id])
+  teamId          String?
+  team            Team?        @relation(fields: [teamId], references: [id])
+  priority        TaskPriority @default(MEDIUM)
+  status          TaskStatus   @default(OPEN)
+  dueDate         DateTime?
+  completedAt     DateTime?
+  percentComplete Int          @default(0)
+  notes           String?
+  source          TaskSource   @default(MANUAL)
+  sourceReference String?      // e.g. inbound message id / meeting action item id
+  fingerprint     String       // normalised text used for duplicate detection
+  lastOverdueNotifiedAt DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  deletedAt       DateTime?
+
+  updates      TaskUpdate[]
+  activities   TaskActivity[]
+  assignments  TaskAssignment[]
+  dependencies TaskDependency[]
+  blockers     Blocker[]
+  attachments  Attachment[]
+  submissionItems DailySubmissionItem[]
+  actionItems  MeetingActionItem[]
+  drafts       TaskDraft[]        @relation("DraftCreatedTask")
+  mergedDrafts TaskDraft[]        @relation("DraftMergedTask")
+
+  @@index([clientId])
+  @@index([projectId])
+  @@index([assignedToId])
+  @@index([createdById])
+  @@index([teamId])
+  @@index([status])
+  @@index([dueDate])
+}
+
+/// User-authored updates linked to the single main task record
+model TaskUpdate {
+  id              String         @id @default(uuid())
+  taskId          String
+  task            Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId        String
+  author          User           @relation(fields: [authorId], references: [id])
+  type            TaskUpdateType @default(COMMENT)
+  message         String
+  percentComplete Int?
+  oldStatus       TaskStatus?
+  newStatus       TaskStatus?
+  hoursSpent      Decimal?       @db.Decimal(5, 2)
+  createdAt       DateTime       @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+/// System-generated, immutable field-level activity history
+model TaskActivity {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id])
+  action    String   // CREATED, UPDATED, ASSIGNED, DEPENDENCY_ADDED, ...
+  field     String?
+  oldValue  String?
+  newValue  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+model TaskAssignment {
+  id           String         @id @default(uuid())
+  taskId       String
+  task         Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  assigneeId   String
+  assignee     User           @relation("AssignmentAssignee", fields: [assigneeId], references: [id])
+  assignedById String
+  assignedBy   User           @relation("AssignmentAssigner", fields: [assignedById], references: [id])
+  role         AssignmentRole @default(OWNER)
+  note         String?
+  active       Boolean        @default(true)
+  assignedAt   DateTime       @default(now())
+  endedAt      DateTime?
+
+  @@index([taskId])
+  @@index([assigneeId, active])
+}
+
+model TaskDependency {
+  id              String           @id @default(uuid())
+  code            String           @unique // DEP-000123
+  taskId          String
+  task            Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  requestedById   String
+  requestedBy     User             @relation("DependencyRequester", fields: [requestedById], references: [id])
+  assigneeId      String
+  assignee        User             @relation("DependencyAssignee", fields: [assigneeId], references: [id])
+  teamId          String
+  team            Team             @relation(fields: [teamId], references: [id])
+  description     String
+  status          DependencyStatus @default(ASSIGNED)
+  dueDate         DateTime?
+  requiresLeadAcceptance Boolean   @default(false)
+  leadAcceptedAt  DateTime?
+  leadAcceptedById String?
+  acknowledgedAt  DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  resolutionNote  String?
+  blockers        Blocker[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([taskId])
+  @@index([assigneeId, status])
+  @@index([teamId, status])
+}
+
+model Blocker {
+  id           String          @id @default(uuid())
+  taskId       String
+  task         Task            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  dependencyId String?
+  dependency   TaskDependency? @relation(fields: [dependencyId], references: [id])
+  raisedById   String
+  raisedBy     User            @relation("BlockerRaisedBy", fields: [raisedById], references: [id])
+  ownerId      String?
+  owner        User?           @relation("BlockerOwner", fields: [ownerId], references: [id])
+  title        String
+  description  String?
+  severity     Severity        @default(MEDIUM)
+  status       BlockerStatus   @default(OPEN)
+  resolution   String?
+  resolvedById String?
+  resolvedBy   User?           @relation("BlockerResolvedBy", fields: [resolvedById], references: [id])
+  resolvedAt   DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([taskId, status])
+  @@index([status])
+}
+
+// ─────────────────────── Daily work submissions ───────────────────────
+
+model DailySubmission {
+  id            String               @id @default(uuid())
+  userId        String
+  user          User                 @relation("SubmissionAuthor", fields: [userId], references: [id])
+  workDate      DateTime             @db.Date
+  summary       String
+  totalHours    Decimal              @db.Decimal(5, 2)
+  status        SubmissionStatus     @default(SUBMITTED)
+  reviewedById  String?
+  reviewedBy    User?                @relation("SubmissionReviewer", fields: [reviewedById], references: [id])
+  reviewedAt    DateTime?
+  reviewComment String?
+  items         DailySubmissionItem[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@unique([userId, workDate])
+  @@index([workDate])
+}
+
+model DailySubmissionItem {
+  id              String          @id @default(uuid())
+  submissionId    String
+  submission      DailySubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  taskId          String?
+  task            Task?           @relation(fields: [taskId], references: [id])
+  description     String
+  hours           Decimal         @db.Decimal(5, 2)
+  percentComplete Int?
+}
+
+// ─────────────────────── Calls & meetings ───────────────────────
+
+model Meeting {
+  id           String               @id @default(uuid())
+  title        String
+  type         MeetingType          @default(MEETING)
+  agenda       String?
+  minutes      String?
+  clientId     String?
+  client       Client?              @relation(fields: [clientId], references: [id])
+  projectId    String?
+  project      Project?             @relation(fields: [projectId], references: [id])
+  organizerId  String
+  organizer    User                 @relation("MeetingOrganizer", fields: [organizerId], references: [id])
+  scheduledAt  DateTime
+  durationMins Int                  @default(30)
+  location     String?
+  status       MeetingStatus        @default(SCHEDULED)
+  participants MeetingParticipant[]
+  actionItems  MeetingActionItem[]
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@index([scheduledAt])
+}
+
+model MeetingParticipant {
+  meetingId String
+  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id])
+  attended  Boolean?
+
+  @@id([meetingId, userId])
+}
+
+model MeetingActionItem {
+  id          String           @id @default(uuid())
+  meetingId   String
+  meeting     Meeting          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  description String
+  ownerId     String?
+  owner       User?            @relation(fields: [ownerId], references: [id])
+  dueDate     DateTime?
+  status      ActionItemStatus @default(OPEN)
+  taskId      String?          // set when converted to a main task
+  task        Task?            @relation(fields: [taskId], references: [id])
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([ownerId, status])
+}
+
+// ─────────────────────── Notifications ───────────────────────
+
+model Notification {
+  id         String                 @id @default(uuid())
+  userId     String
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       NotificationType
+  title      String
+  body       String
+  entityType String?
+  entityId   String?
+  readAt     DateTime?
+  deliveries NotificationDelivery[]
+  createdAt  DateTime               @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+model NotificationDelivery {
+  id             String          @id @default(uuid())
+  notificationId String
+  notification   Notification    @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel        DeliveryChannel
+  status         DeliveryStatus  @default(PENDING)
+  error          String?
+  attempts       Int             @default(0)
+  sentAt         DateTime?
+  createdAt      DateTime        @default(now())
+
+  @@index([status])
+}
+
+// ─────────────────────── Attachments & audit ───────────────────────
+
+model Attachment {
+  id           String    @id @default(uuid())
+  entityType   String    // TASK, TASK_UPDATE, MEETING, BLOCKER, DEPENDENCY, CLIENT, PROJECT
+  entityId     String
+  taskId       String?
+  task         Task?     @relation(fields: [taskId], references: [id])
+  originalName String
+  storedName   String    @unique
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  uploadedById String
+  uploadedBy   User      @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+
+  @@index([entityType, entityId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String   // e.g. TASK_CREATE, LOGIN, USER_ROLE_CHANGE
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ip         String?
+  userAgent  String?
+  requestId  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+}
+
+// ─────────────────────── WhatsApp / Email intake ───────────────────────
+
+model InboundMessage {
+  id          String        @id @default(uuid())
+  source      MessageSource
+  externalId  String        // WhatsApp message id / email Message-ID
+  sender      String        // phone number or email address
+  senderName  String?
+  subject     String?
+  body        String
+  receivedAt  DateTime
+  raw         Json?
+  status      InboundStatus @default(RECEIVED)
+  isTaskLikely Boolean      @default(false)
+  taskScore   Float         @default(0)
+  drafts      TaskDraft[]
+  createdAt   DateTime      @default(now())
+
+  @@unique([source, externalId])
+  @@index([status])
+}
+
+model TaskDraft {
+  id                  String         @id @default(uuid())
+  inboundMessageId    String?
+  inboundMessage      InboundMessage? @relation(fields: [inboundMessageId], references: [id])
+  title               String
+  description         String
+  clientId            String?
+  client              Client?        @relation(fields: [clientId], references: [id])
+  teamId              String?
+  priority            TaskPriority   @default(MEDIUM)
+  dueDate             DateTime?
+  suggestedAssigneeId String?
+  suggestedAssignee   User?          @relation("DraftSuggestedAssignee", fields: [suggestedAssigneeId], references: [id])
+  extracted           Json?          // raw extraction result & confidence per field
+  duplicateCandidates Json?          // [{taskId, taskCode, title, score}]
+  status              DraftStatus    @default(PENDING_REVIEW)
+  reviewedById        String?
+  reviewedBy          User?          @relation("DraftReviewer", fields: [reviewedById], references: [id])
+  reviewedAt          DateTime?
+  reviewNote          String?
+  createdTaskId       String?
+  createdTask         Task?          @relation("DraftCreatedTask", fields: [createdTaskId], references: [id])
+  mergedIntoTaskId    String?
+  mergedIntoTask      Task?          @relation("DraftMergedTask", fields: [mergedIntoTaskId], references: [id])
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([status])
+}
+
+// ─────────────────────── Config & sequences ───────────────────────
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model Counter {
+  key   String @id
+  value Int    @default(0)
+}

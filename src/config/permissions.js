@@ -1,0 +1,121 @@
+'use strict';
+
+/**
+ * Central RBAC definition.
+ *
+ * Permissions answer "may this role perform this kind of action at all?".
+ * Row-level scoping (which tasks/clients/users a person can see) is handled
+ * separately in src/utils/scope.js.
+ */
+const ROLES = Object.freeze({
+  EMPLOYEE: 'EMPLOYEE',
+  TEAM_LEAD: 'TEAM_LEAD',
+  DEPARTMENT_HEAD: 'DEPARTMENT_HEAD',
+  MANAGEMENT: 'MANAGEMENT',
+  ADMIN: 'ADMIN',
+});
+
+// Higher number = broader authority. Used for "at least" checks.
+const ROLE_RANK = Object.freeze({
+  EMPLOYEE: 1,
+  TEAM_LEAD: 2,
+  DEPARTMENT_HEAD: 3,
+  MANAGEMENT: 4,
+  ADMIN: 5,
+});
+
+const P = Object.freeze({
+  USER_READ: 'user:read',
+  USER_CREATE: 'user:create',
+  USER_UPDATE: 'user:update',
+  USER_DEACTIVATE: 'user:deactivate',
+  USER_CHANGE_ROLE: 'user:change_role',
+
+  ORG_MANAGE: 'org:manage', // teams & departments
+
+  CLIENT_READ: 'client:read',
+  CLIENT_READ_CONTACT: 'client:read_contact',
+  CLIENT_WRITE: 'client:write',
+
+  PROJECT_READ: 'project:read',
+  PROJECT_WRITE: 'project:write',
+
+  TASK_READ: 'task:read',
+  TASK_CREATE: 'task:create',
+  TASK_UPDATE: 'task:update',
+  TASK_ASSIGN: 'task:assign',
+  TASK_DELETE: 'task:delete',
+  TASK_READ_ALL: 'task:read_all',
+
+  DEPENDENCY_CREATE: 'dependency:create',
+  DEPENDENCY_UPDATE: 'dependency:update',
+
+  BLOCKER_WRITE: 'blocker:write',
+
+  SUBMISSION_WRITE: 'submission:write',
+  SUBMISSION_REVIEW: 'submission:review',
+
+  MEETING_READ: 'meeting:read',
+  MEETING_WRITE: 'meeting:write',
+
+  ATTACHMENT_WRITE: 'attachment:write',
+
+  REPORT_TEAM: 'report:team',
+  REPORT_DEPARTMENT: 'report:department',
+  REPORT_ORG: 'report:org',
+
+  AUDIT_READ: 'audit:read',
+
+  INTAKE_REVIEW: 'intake:review',
+
+  SETTINGS_MANAGE: 'settings:manage',
+});
+
+const base = [
+  P.USER_READ,
+  P.CLIENT_READ,
+  P.PROJECT_READ,
+  P.TASK_READ,
+  P.TASK_CREATE,
+  P.TASK_UPDATE,
+  P.DEPENDENCY_CREATE,
+  P.DEPENDENCY_UPDATE,
+  P.BLOCKER_WRITE,
+  P.SUBMISSION_WRITE,
+  P.MEETING_READ,
+  P.MEETING_WRITE,
+  P.ATTACHMENT_WRITE,
+  P.INTAKE_REVIEW, // employees can confirm drafts for themselves (service enforces scope)
+];
+
+const teamLead = [
+  ...base,
+  P.TASK_ASSIGN,
+  P.CLIENT_READ_CONTACT,
+  P.SUBMISSION_REVIEW,
+  P.REPORT_TEAM,
+];
+
+const deptHead = [...teamLead, P.PROJECT_WRITE, P.CLIENT_WRITE, P.REPORT_DEPARTMENT, P.TASK_DELETE];
+
+const management = [...deptHead, P.TASK_READ_ALL, P.REPORT_ORG, P.AUDIT_READ];
+
+const admin = Object.values(P);
+
+const ROLE_PERMISSIONS = Object.freeze({
+  EMPLOYEE: new Set(base),
+  TEAM_LEAD: new Set(teamLead),
+  DEPARTMENT_HEAD: new Set(deptHead),
+  MANAGEMENT: new Set(management),
+  ADMIN: new Set(admin),
+});
+
+function hasPermission(role, permission) {
+  return ROLE_PERMISSIONS[role]?.has(permission) ?? false;
+}
+
+function atLeast(role, minRole) {
+  return (ROLE_RANK[role] || 0) >= (ROLE_RANK[minRole] || Infinity);
+}
+
+module.exports = { ROLES, ROLE_RANK, PERMISSIONS: P, ROLE_PERMISSIONS, hasPermission, atLeast };
