@@ -10,6 +10,7 @@
  */
 const { z } = require('zod');
 const pkg = require('../../package.json');
+const config = require('../config');
 
 const V = {
   auth: require('../modules/auth/auth.validation'),
@@ -328,14 +329,17 @@ function build() {
         '',
         '**Auth:** `Authorization: Bearer <accessToken>` from `POST /auth/login`. Access tokens are short-lived; refresh with `POST /auth/refresh` (rotating, single-use refresh tokens).',
         '',
-        '**Roles:** EMPLOYEE, TEAM_LEAD, DEPARTMENT_HEAD, MANAGEMENT, ADMIN (PMO). Data is scoped per role; records you cannot see return 404.',
+        '**Roles:** EMPLOYEE, TEAM_LEAD, DEPARTMENT_HEAD, MANAGEMENT, ADMIN, SUPER_ADMIN. GET /me/modules lists the modules for the signed-in role. Data is scoped per role; records you cannot see return 404.',
         '',
         '**Pagination:** list endpoints accept `page` & `pageSize` (≤100) and return `{ data, meta: { page, pageSize, total, totalPages } }`.',
         '',
         '**Errors:** every error uses the `Error` schema: `{ error: { code, message, details?, requestId } }`.',
       ].join('\n'),
     },
-    servers: [{ url: '/api/v1' }],
+    servers: [
+      ...(config.publicUrl ? [{ url: `${config.publicUrl}/api/v1`, description: 'Public server' }] : []),
+      { url: '/api/v1', description: 'This server' },
+    ],
     security: [{ bearerAuth: [] }],
     tags: [...new Set(R.map((r) => r[2]))].map((name) => ({ name })),
     paths,

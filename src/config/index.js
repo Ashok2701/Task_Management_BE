@@ -25,6 +25,9 @@ const schema = z.object({
   LOGIN_MAX_FAILED: z.coerce.number().int().positive().default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
 
+  // Public address of this API, e.g. https://tmsemx3.tema-systems.com:8012 (shown as the server in Swagger)
+  PUBLIC_URL: z.string().url().optional().or(z.literal('')),
+
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:5173'),
   TRUST_PROXY: z.string().default('false'),
 
@@ -89,6 +92,7 @@ module.exports = {
   isProd: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
   port: env.PORT,
+  publicUrl: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
   databaseUrl: env.DATABASE_URL,
   jwt: {
     accessSecret: env.JWT_ACCESS_SECRET,

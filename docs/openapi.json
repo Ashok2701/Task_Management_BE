@@ -3,11 +3,12 @@
   "info": {
     "title": "TEMA NEXUS API",
     "version": "1.0.0",
-    "description": "Enterprise work-management API on the existing tema_nexus PostgreSQL schema (operational platform – not an HRMS).\n\n**Fields & enums:** field names match the tema_nexus columns (snake_case). Enum values are returned as identifiers (In_Progress); input accepts identifiers or labels (\"In Progress\"). GET /meta/enums gives the labels.\n\n**Auth:** `Authorization: Bearer <accessToken>` from `POST /auth/login`. Access tokens are short-lived; refresh with `POST /auth/refresh` (rotating, single-use refresh tokens).\n\n**Roles:** EMPLOYEE, TEAM_LEAD, DEPARTMENT_HEAD, MANAGEMENT, ADMIN (PMO). Data is scoped per role; records you cannot see return 404.\n\n**Pagination:** list endpoints accept `page` & `pageSize` (≤100) and return `{ data, meta: { page, pageSize, total, totalPages } }`.\n\n**Errors:** every error uses the `Error` schema: `{ error: { code, message, details?, requestId } }`."
+    "description": "Enterprise work-management API on the existing tema_nexus PostgreSQL schema (operational platform – not an HRMS).\n\n**Fields & enums:** field names match the tema_nexus columns (snake_case). Enum values are returned as identifiers (In_Progress); input accepts identifiers or labels (\"In Progress\"). GET /meta/enums gives the labels.\n\n**Auth:** `Authorization: Bearer <accessToken>` from `POST /auth/login`. Access tokens are short-lived; refresh with `POST /auth/refresh` (rotating, single-use refresh tokens).\n\n**Roles:** EMPLOYEE, TEAM_LEAD, DEPARTMENT_HEAD, MANAGEMENT, ADMIN, SUPER_ADMIN. GET /me/modules lists the modules for the signed-in role. Data is scoped per role; records you cannot see return 404.\n\n**Pagination:** list endpoints accept `page` & `pageSize` (≤100) and return `{ data, meta: { page, pageSize, total, totalPages } }`.\n\n**Errors:** every error uses the `Error` schema: `{ error: { code, message, details?, requestId } }`."
   },
   "servers": [
     {
-      "url": "/api/v1"
+      "url": "/api/v1",
+      "description": "This server"
     }
   ],
   "security": [

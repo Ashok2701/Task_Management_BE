@@ -4,3 +4,6 @@ uploads/*
 !uploads/.gitkeep
 coverage/
 *.log
+
+# standup import inputs and reports (contain staff data)
+data/

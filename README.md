@@ -329,13 +329,14 @@ The test database name must end in `_test`; the setup refuses anything else. Sui
 
 ## 11. Deployment
 
-1. Set `DATABASE_URL` (`…?schema=tema_nexus`, add `&sslmode=require` for managed databases), JWT secrets, `CORS_ORIGINS`, `NODE_ENV=production`.
-2. Run `db/001_app_auth.sql` once on the database, then `npm run admin:create`.
-3. `npm ci --omit=dev` (runs `prisma generate`), start with `node src/server.js`. Health check: `GET /health`.
-4. No migrations run at startup or on release. Schema changes are made in the database, then reflected with `npx prisma db pull` (review the diff – relation names are hand-tuned).
-5. With several API replicas, set `JOBS_ENABLED=false` on them and run one `npm run worker`.
-6. Keep `uploads/` on a persistent volume (or swap the storage in `middleware/upload.js`).
-7. Put TLS in front and set `TRUST_PROXY=1`. Optionally `DOCS_ENABLED=false`.
+Full step-by-step guide: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** (database settings, PM2 or Docker, nginx + HTTPS, updates, Windows).
+
+1. Set `DATABASE_URL` (`…?schema=tema_nexus`; URL-encode special characters in the password; add `&sslmode=require` for managed databases), JWT secrets, `CORS_ORIGINS`, `NODE_ENV=production`, `TRUST_PROXY=1`.
+2. Run `db/001_app_auth.sql` (and optionally `db/002_roles_and_teams.sql`) once on the database, then `npm run admin:create`.
+3. `npm ci --omit=dev` (runs `prisma generate`), then `pm2 start ecosystem.config.js --env production` (API + one job worker) or `docker compose -f deploy/docker-compose.prod.yml up -d --build`. Health check: `GET /health`.
+4. Put nginx in front (`deploy/nginx.conf`) with a certificate from certbot.
+5. No migrations run at startup or on release. Schema changes are made in the database, then reflected with `npx prisma db pull` (review the diff – relation names are hand-tuned).
+6. Keep exactly one job worker, and keep `UPLOAD_DIR` (or the Docker `uploads` volume) on persistent storage.
 
 ---
 
@@ -348,3 +349,25 @@ The test database name must end in `_test`; the setup refuses anything else. Sui
 - Load `GET /meta/enums` once for dropdown labels.
 - Poll `GET /notifications/unread-count` for the bell badge.
 - Generate a typed client from `docs/openapi.json` (e.g. `npx openapi-typescript docs/openapi.json -o src/api/schema.d.ts`).
+
+## Importing the old standup sheet
+
+`scripts/import-standup.js` loads the "Daily_Standup_PMO_TEMA_New" Google Sheet (exported as CSV) into tema_nexus.
+Each sheet row becomes one task (owner = creator and assignee, source `Import`), the raw row is kept in
+`excel_task_import_staging`, and each owner gets one `daily_submissions` row per date built from that day's rows.
+
+```bat
+set PATH=C:\Program Files\nodejs_new;%PATH%
+node scripts\import-standup.js --file data\standup.csv --client-map data\client-map.csv            :: dry run, read-only
+node scripts\import-standup.js --file data\standup.csv --client-map data\client-map.csv --apply    :: import
+```
+
+- The dry run writes `data\import-report-<time>.txt`: unmatched owners, clients/projects that would be created, bad dates, warnings.
+- Owners are matched to `employees.employee_name` (exact, then partial like "Lalitha K" -> "Lalitha Kumari"). Owners that
+  are not employees are never created; their rows are rejected until you add them (or map them in `--owner-map`, lines `sheet_name,email`).
+- Missing clients are created (`--no-create-clients` to skip). Merge spellings in `data\client-map.csv`.
+- The project column is free text, so tasks only get a project when it matches an existing one (or `--project-map`);
+  otherwise the value is kept in the task description. `--create-projects` creates them instead.
+- Teams: X3Developer / X3 Functional -> X3, FullStack / AI Developer -> Full Stack, MobileApp -> Mobile,
+  SoftwareTester / QualityAnalyst / QA Lead -> QA (created if missing).
+- Safe to re-run: imported rows are skipped, rejected rows are retried, submissions typed in the app are never overwritten.
