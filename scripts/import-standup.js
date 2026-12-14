@@ -12,6 +12,9 @@
  *   --offline             Dry run without a database: only parses and validates the sheet.
  *   --owner-map <csv>     Optional "sheet_name,email" lines for owners whose sheet name does not
  *                         match an employee name (e.g. "Lalitha K,lalitha.k@company.com").
+ *   --owners <csv>        Optional "sheet_name,employee_name,email,team" list (see data/owners.csv).
+ *                         Owners listed with an email that is not an employee yet are CREATED as
+ *                         employees (Active, "Employee" role, no password) when you --apply.
  *   --client-map <csv>    Optional "sheet_name,client_name" lines to merge spellings of one client
  *                         (e.g. "jw stone,JW STONE").
  *   --project-map <csv>   Optional "sheet_project,project_name" lines that point the free-text project
@@ -51,6 +54,7 @@ const OPTS = {
   apply: flag('apply'),
   offline: flag('offline'),
   ownerMap: arg('owner-map'),
+  owners: arg('owners'),
   clientMap: arg('client-map'),
   createClients: !flag('no-create-clients'),
   createProjects: flag('create-projects'),
@@ -412,7 +416,26 @@ function nameTokens(s) {
 }
 
 /** Matches a sheet owner ("Lalitha K", "Ram charan") to an employee. Returns {emp} or {candidates}. */
-function matchOwner(sheetName, employees, ownerMap) {
+function readOwners(file) {
+  const m = new Map();
+  if (!file) return m;
+  for (const r of parseCsv(fs.readFileSync(file, 'utf8'))) {
+    if (!clean(r[0]) || clean(r[0]).startsWith('#') || /^sheet[_ ]?name$/i.test(clean(r[0]))) continue;
+    const email = clean(r[2]).toLowerCase();
+    if (!email) continue; // not filled in yet
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error(`owners file: "${email}" for ${r[0]} is not an email address`);
+    m.set(key(r[0]), { name: clean(r[1]) || clean(r[0]), email, team: clean(r[3]) });
+  }
+  console.log(`Loaded ${m.size} owner(s) with an email from ${file}`);
+  return m;
+}
+
+function matchOwner(sheetName, employees, ownerMap, owners) {
+  const listed = owners.get(key(sheetName));
+  if (listed) {
+    const e = employees.find((x) => x.email.toLowerCase() === listed.email);
+    return e ? { emp: e, how: 'owners-file' } : { create: listed };
+  }
   const mapped = ownerMap.get(key(sheetName));
   if (mapped) {
     const e = employees.find((x) => x.email.toLowerCase() === mapped.toLowerCase() || key(x.employee_name) === key(mapped));
@@ -450,6 +473,7 @@ async function main() {
   const ownerMap = readMap(OPTS.ownerMap, 'owner');
   const clientMap = readMap(OPTS.clientMap, 'client');
   const projectMap = readMap(OPTS.projectMap, 'project');
+  const owners = readOwners(OPTS.owners);
 
   const sheet = readSheet(OPTS.file);
   console.log(`Read ${sheet.rows.length} rows from ${OPTS.file} (header on line ${sheet.headerRow})`);
@@ -466,7 +490,7 @@ async function main() {
     if (n > 1) r.warnings.push(`same Date/Owner/Client/Notes as an earlier row (repeat #${n})`);
   }
 
-  const report = { owners: new Map(), clientsNew: new Map(), projectsNew: new Map(), projectsUnmatched: new Map(), teamsNew: new Set() };
+  const report = { employeesNew: [], owners: new Map(), clientsNew: new Map(), projectsNew: new Map(), projectsUnmatched: new Map(), teamsNew: new Set() };
   let db = null;
   let stats = { tasks: 0, skipped: 0, rejected: 0, submissionsNew: 0, submissionsUpdated: 0, submissionsKept: 0, staging: 0 };
 
@@ -509,14 +533,12 @@ async function main() {
         if (!r.owner) continue;
         let m = ownerCache.get(key(r.owner));
         if (!m) {
-          m = matchOwner(r.owner, employees, ownerMap);
+          m = matchOwner(r.owner, employees, ownerMap, owners);
           ownerCache.set(key(r.owner), m);
         }
         const o = report.owners.get(r.owner) || { rows: 0, match: m };
         o.rows += 1;
         report.owners.set(r.owner, o);
-        if (m.emp) r.employee = m.emp;
-        else r.errors.push(`owner "${r.owner}" is not an employee`);
       }
 
       // teams (create QA if needed)
@@ -536,6 +558,38 @@ async function main() {
         }
         return t.team_id;
       };
+
+      // employees from the owners file (created only with --apply)
+      const roleRow = (await db.query("SELECT role_id FROM roles WHERE lower(role_name) = 'employee'")).rows[0];
+      const createdByEmail = new Map();
+      for (const m of ownerCache.values()) {
+        if (!m.create) continue;
+        const c = m.create;
+        let emp = createdByEmail.get(c.email);
+        if (!emp) {
+          const tName = TEAM_MAP[key(c.team)] || c.team;
+          const tid = tName ? await teamId(tName, {}) : null;
+          if (OPTS.apply) {
+            emp = (
+              await db.query(
+                "INSERT INTO employees (employee_name, email, team_id, account_status) VALUES ($1, $2, $3, 'Active') RETURNING employee_id, employee_name, email, team_id",
+                [c.name, c.email, tid]
+              )
+            ).rows[0];
+            if (roleRow) await db.query('INSERT INTO employee_roles (employee_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [emp.employee_id, roleRow.role_id]);
+          } else emp = { employee_id: `new:${c.email}`, employee_name: c.name, email: c.email, team_id: tid };
+          createdByEmail.set(c.email, emp);
+          report.employeesNew.push(`${c.name} <${c.email}>${tName ? ` team ${tName}` : ''}`);
+        }
+        m.emp = emp;
+        m.how = 'created';
+      }
+      for (const r of rows) {
+        if (!r.owner) continue;
+        const m = ownerCache.get(key(r.owner));
+        if (m.emp) r.employee = m.emp;
+        else r.errors.push(`owner "${r.owner}" is not an employee`);
+      }
 
       // clients / projects
       const clientFor = async (r) => {
@@ -760,6 +814,10 @@ function writeReport(rows, report, stats, ctx) {
       const hint = o.match.note || (o.match.candidates.length ? `maybe: ${o.match.candidates.join(' | ')}` : 'no similar employee');
       L.push(`  ${name.padEnd(24)} ${String(o.rows).padStart(5)} rows   ${hint}`);
     }
+    if (report.employeesNew.length) {
+      L.push('', `== Employees ${OPTS.apply ? 'created' : 'to create'} from the owners file (${report.employeesNew.length}) ==`);
+      for (const e of report.employeesNew) L.push(`  ${e}`);
+    }
     const fuzzy = [...report.owners].filter(([, o]) => o.match.emp && o.match.how === 'prefix');
     if (fuzzy.length) {
       L.push('', `== Owners matched by partial name (${fuzzy.length}) – check these ==`);
@@ -813,6 +871,12 @@ function writeReport(rows, report, stats, ctx) {
   const out = OPTS.report || path.join(path.dirname(OPTS.file), `import-report-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`);
   fs.writeFileSync(out, text);
   console.log(text.split('\n').slice(0, 12).join('\n'));
+  const un = [...report.owners].filter(([, o]) => !o.match.emp);
+  if (un.length) {
+    console.log(`\n${un.length} owner name(s) are not employees, so their rows were rejected:`);
+    console.log(`  ${un.map(([n, o]) => `${n} (${o.rows})`).join(', ')}`);
+    console.log('  Fill in their emails in data\\owners.csv and add --owners data\\owners.csv to create them.');
+  }
   console.log(`\nFull report: ${out}`);
   if (!OPTS.apply) console.log('Dry run only – nothing was written. Add --apply to import.');
 }

@@ -363,6 +363,8 @@ node scripts\import-standup.js --file data\standup.csv --client-map data\client-
 ```
 
 - The dry run writes `data\import-report-<time>.txt`: unmatched owners, clients/projects that would be created, bad dates, warnings.
+- Owners not yet in the database: fill in the email column of `data\owners.csv` and add `--owners data\owners.csv`;
+  with `--apply` those people are created as Active employees with the Employee role (no password yet).
 - Owners are matched to `employees.employee_name` (exact, then partial like "Lalitha K" -> "Lalitha Kumari"). Owners that
   are not employees are never created; their rows are rejected until you add them (or map them in `--owner-map`, lines `sheet_name,email`).
 - Missing clients are created (`--no-create-clients` to skip). Merge spellings in `data\client-map.csv`.
