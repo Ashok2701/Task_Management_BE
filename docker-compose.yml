@@ -1,4 +1,5 @@
-# Local / single-host deployment: PostgreSQL + API
+# Local development: a PostgreSQL copy of the tema_nexus schema + the API.
+# The init scripts build the schema on first start (empty volume only).
 services:
   db:
     image: postgres:16-alpine
@@ -8,6 +9,8 @@ services:
       POSTGRES_DB: tema_nexus
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./db/schema/tema_nexus.sql:/docker-entrypoint-initdb.d/01_tema_nexus.sql:ro
+      - ./db/001_app_auth.sql:/docker-entrypoint-initdb.d/02_app_auth.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tema -d tema_nexus"]
       interval: 5s
@@ -19,7 +22,7 @@ services:
     build: .
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://tema:tema_password@db:5432/tema_nexus?schema=public
+      DATABASE_URL: postgresql://tema:tema_password@db:5432/tema_nexus?schema=tema_nexus
       NODE_ENV: production
     depends_on:
       db:

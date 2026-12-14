@@ -2,91 +2,102 @@
 
 const { z, id, idParam } = require('../../middleware/validate');
 const { paginationQuery } = require('../../utils/pagination');
+const { zEnum, zEnumList } = require('../../utils/enums');
 
-const priority = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
-const status = z.enum(['OPEN', 'IN_PROGRESS', 'ON_HOLD', 'BLOCKED', 'PENDING_VERIFICATION', 'COMPLETED', 'CANCELLED']);
-const csvEnum = (e) =>
-  z
-    .string()
-    .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean))
-    .pipe(z.array(e).min(1));
+const date = z.coerce.date();
+const percent = z.coerce.number().min(0).max(100);
 
 const core = {
-  title: z.string().trim().min(3).max(200),
-  description: z.string().trim().min(1).max(20000),
-  clientId: id.optional().nullable(),
-  projectId: id.optional().nullable(),
-  assignedToId: id.optional().nullable(),
-  teamId: id.optional().nullable(),
-  priority: priority.optional(),
-  dueDate: z.coerce.date().optional().nullable(),
-  notes: z.string().trim().max(20000).optional().nullable(),
-  percentComplete: z.coerce.number().int().min(0).max(100).optional(),
+  task_title: z.string().trim().min(3).max(300),
+  task_description: z.string().trim().max(20000).optional().nullable(),
+  task_category: zEnum('task_category').optional(),
+  client_id: id.optional().nullable(),
+  project_id: id.optional().nullable(),
+  team_id: id.optional().nullable(),
+  priority: zEnum('task_priority').optional(),
+  task_date: date.optional(),
+  due_date: date.optional().nullable(),
+  dependency_available: z.boolean().optional(),
+  percentage_completed: percent.optional(),
 };
+const datesOk = (v) => !v.due_date || !v.task_date || v.due_date >= v.task_date;
+const datesMsg = { message: 'due_date must be on or after task_date', path: ['due_date'] };
 
 module.exports = {
-  status,
-  priority,
   list: {
     query: z.object({
       ...paginationQuery,
       q: z.string().trim().max(200).optional(),
-      status: csvEnum(status).optional(),
-      priority: csvEnum(priority).optional(),
-      clientId: id.optional(),
-      projectId: id.optional(),
-      teamId: id.optional(),
-      assignedToId: id.optional(),
-      createdById: id.optional(),
-      view: z.enum(['all', 'assigned', 'created', 'team', 'dependencies']).default('all'),
+      status: zEnumList('task_status').optional(),
+      priority: zEnumList('task_priority').optional(),
+      task_category: zEnumList('task_category').optional(),
+      source: zEnum('work_source').optional(),
+      client_id: id.optional(),
+      project_id: id.optional(),
+      team_id: id.optional(),
+      assigned_to: id.optional(),
+      created_by: id.optional(),
+      is_blocked: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+      view: z.enum(['all', 'assigned', 'created', 'team', 'dependencies', 'verification']).default('all'),
       overdue: z.enum(['true', 'false']).optional(),
-      dueFrom: z.coerce.date().optional(),
-      dueTo: z.coerce.date().optional(),
-      sort: z.enum(['createdAt', 'dueDate', 'priority', 'updatedAt', 'taskCode']).default('createdAt'),
+      due_from: date.optional(),
+      due_to: date.optional(),
+      task_date_from: date.optional(),
+      task_date_to: date.optional(),
+      sort: z.enum(['created_at', 'updated_at', 'due_date', 'task_date', 'priority', 'task_number']).default('created_at'),
       order: z.enum(['asc', 'desc']).default('desc'),
     }),
   },
   byId: { params: idParam },
-  create: { body: z.object({ ...core, confirmDuplicate: z.boolean().optional().default(false) }) },
+  create: {
+    body: z
+      .object({
+        ...core,
+        assigned_to: id.optional().nullable(),
+        assignment_note: z.string().trim().max(2000).optional(),
+        status: z.enum(['Draft', 'New']).optional(),
+        confirm_duplicate: z.boolean().optional().default(false),
+      })
+      .refine(datesOk, datesMsg),
+  },
   checkDuplicates: {
     body: z.object({
-      title: core.title,
-      description: z.string().trim().max(20000).optional().default(''),
-      clientId: id.optional().nullable(),
-      projectId: id.optional().nullable(),
+      task_title: core.task_title,
+      task_description: z.string().trim().max(20000).optional().default(''),
+      client_id: id.optional().nullable(),
+      project_id: id.optional().nullable(),
     }),
   },
   update: {
     params: idParam,
     body: z
-      .object(core)
+      .object({ ...core, confirm_duplicate: z.boolean().optional() })
       .partial()
-      .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
+      .refine(datesOk, datesMsg)
+      .refine((v) => Object.keys(v).filter((k) => k !== 'confirm_duplicate').length > 0, 'At least one field is required'),
   },
   changeStatus: {
     params: idParam,
-    body: z.object({ status, note: z.string().trim().max(5000).optional() }),
+    body: z.object({
+      status: zEnum('task_status'),
+      note: z.string().trim().max(4000).optional(),
+      blocker_reason: z.string().trim().max(4000).optional(),
+    }),
   },
   addUpdate: {
     params: idParam,
-    body: z
-      .object({
-        type: z.enum(['COMMENT', 'PROGRESS', 'NOTE']).default('COMMENT'),
-        message: z.string().trim().min(1).max(10000),
-        percentComplete: z.coerce.number().int().min(0).max(100).optional(),
-        hoursSpent: z.coerce.number().min(0).max(24).optional(),
-      })
-      .refine((v) => v.type !== 'PROGRESS' || v.percentComplete !== undefined, {
-        message: 'percentComplete is required for PROGRESS updates',
-        path: ['percentComplete'],
-      }),
+    body: z.object({
+      update_text: z.string().trim().min(1).max(10000),
+      progress_percentage: percent.optional(),
+      hours_spent: z.coerce.number().min(0).max(24).optional(),
+    }),
   },
   listUpdates: { params: idParam, query: z.object(paginationQuery) },
   assign: {
     params: idParam,
     body: z.object({
-      assigneeId: id,
-      role: z.enum(['OWNER', 'CONTRIBUTOR', 'REVIEWER']).default('OWNER'),
+      employee_id: id,
+      primary: z.boolean().default(true),
       note: z.string().trim().max(2000).optional(),
     }),
   },

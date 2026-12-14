@@ -1,152 +1,111 @@
 'use strict';
 
+/**
+ * Attachments on tema_nexus.task_attachments. Files are stored by the secure upload
+ * middleware under random names; storage_uri is "local:<stored name>".
+ * Uploads against a dependency or an issue are attached to the underlying task.
+ */
 const fs = require('fs');
 const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const audit = require('../../services/audit.service');
 const { storedPath } = require('../../middleware/upload');
-const { canViewTask, canEditTask, hasFullVisibility } = require('../../utils/scope');
-const { hasPermission, PERMISSIONS: P } = require('../../config/permissions');
+const { canViewTask, canEditTask, hasFullControl } = require('../../utils/scope');
+const { employeeMini } = require('../../utils/sanitize');
 const tasks = require('../tasks/tasks.service');
-const meetings = require('../meetings/meetings.service');
-const { userMiniSelect } = require('../../utils/sanitize');
 
-/**
- * Resolves the attachment's target and checks access.
- * Returns { taskId } for task-related entities so attachments roll up onto the main task.
- * mode: 'read' | 'write'
- */
-async function authorize(user, entityType, entityId, mode) {
-  const taskCheck = async (taskId) => {
-    const task = await tasks.loadTask(taskId).catch(() => null);
-    if (!task || !canViewTask(user, task)) throw ApiError.notFound(entityType);
-    return { taskId };
-  };
-  switch (entityType) {
-    case 'TASK':
-      return taskCheck(entityId);
-    case 'DEPENDENCY': {
-      const d = await prisma.taskDependency.findUnique({ where: { id: entityId }, select: { taskId: true } });
-      if (!d) throw ApiError.notFound('Dependency');
-      return taskCheck(d.taskId);
-    }
-    case 'BLOCKER': {
-      const b = await prisma.blocker.findUnique({ where: { id: entityId }, select: { taskId: true } });
-      if (!b) throw ApiError.notFound('Blocker');
-      return taskCheck(b.taskId);
-    }
-    case 'TASK_UPDATE': {
-      const u = await prisma.taskUpdate.findUnique({ where: { id: entityId }, select: { taskId: true, authorId: true } });
-      if (!u) throw ApiError.notFound('Task update');
-      if (mode === 'write' && u.authorId !== user.id) throw ApiError.forbidden('Only the author can attach files to an update');
-      return taskCheck(u.taskId);
-    }
-    case 'MEETING':
-      await meetings.get(user, entityId);
-      return {};
-    case 'CLIENT': {
-      const c = await prisma.client.findUnique({ where: { id: entityId }, select: { id: true } });
-      if (!c) throw ApiError.notFound('Client');
-      if (mode === 'write' && !hasPermission(user.role, P.CLIENT_WRITE)) throw ApiError.forbidden();
-      if (!hasPermission(user.role, P.CLIENT_READ_CONTACT)) throw ApiError.forbidden('Client documents are restricted');
-      return {};
-    }
-    case 'PROJECT': {
-      const p = await prisma.project.findUnique({ where: { id: entityId }, select: { ownerId: true } });
-      if (!p) throw ApiError.notFound('Project');
-      if (mode === 'write' && !hasPermission(user.role, P.PROJECT_WRITE) && p.ownerId !== user.id) throw ApiError.forbidden();
-      return {};
-    }
-    default:
-      throw ApiError.badRequest('Unsupported entity type');
+const LOCAL = 'local:';
+
+async function resolveTaskId(entityType, entityId) {
+  if (entityType === 'task') return entityId;
+  if (entityType === 'dependency') {
+    const d = await prisma.task_dependencies.findUnique({ where: { dependency_id: entityId }, select: { main_task_id: true } });
+    if (!d) throw ApiError.notFound('Dependency');
+    return d.main_task_id;
   }
+  const i = await prisma.issues.findUnique({ where: { issue_id: entityId }, select: { task_id: true } });
+  if (!i) throw ApiError.notFound('Issue');
+  if (!i.task_id) throw ApiError.badRequest('Attachments are stored per task; this issue is not linked to a task');
+  return i.task_id;
+}
+
+/** mode: 'read' | 'write'. Returns the task. */
+async function authorize(user, entityType, entityId) {
+  const taskId = await resolveTaskId(entityType, entityId);
+  const task = await tasks.loadTask(taskId).catch(() => null);
+  if (!task || !canViewTask(user, task)) throw ApiError.notFound(entityType);
+  return task;
 }
 
 async function create(user, { entityType, entityId }, files, ctx) {
-  const { taskId } = await authorize(user, entityType, entityId, 'write');
+  const task = await authorize(user, entityType, entityId);
   const rows = await prisma.$transaction(async (tx) => {
     const out = [];
     for (const f of files) {
       out.push(
-        await tx.attachment.create({
+        await tx.task_attachments.create({
           data: {
-            entityType,
-            entityId,
-            taskId: taskId || null,
-            originalName: f.originalname.replace(/[\r\n"\\/]/g, '_').slice(0, 255),
-            storedName: f.filename,
-            mimeType: f.mimetype,
-            sizeBytes: f.size,
-            sha256: f.sha256,
-            uploadedById: user.id,
+            task_id: task.task_id,
+            uploaded_by: user.id,
+            file_name: f.originalname.replace(/[\r\n"\\/]/g, '_').slice(0, 500),
+            storage_uri: `${LOCAL}${f.filename}`,
+            mime_type: f.mimetype,
+            file_size_bytes: BigInt(f.size),
           },
         })
       );
     }
-    if (taskId) {
-      await tasks.activity(tx, taskId, user.id, 'ATTACHMENT_ADDED', {
-        newValue: out.map((a) => a.originalName).join(', '),
-        meta: { entityType, entityId, attachmentIds: out.map((a) => a.id) },
-      });
-    }
+    await audit.record(
+      ctx,
+      {
+        action: 'ATTACHMENT_UPLOAD',
+        entityType: 'task',
+        entityId: task.task_id,
+        after: { via: entityType, files: out.map((a, i) => ({ attachment_id: a.attachment_id, file_name: a.file_name, sha256: files[i].sha256 })) },
+      },
+      tx
+    );
     return out;
-  });
-  await audit.record(ctx, {
-    action: 'ATTACHMENT_UPLOAD',
-    entityType,
-    entityId,
-    after: rows.map((r) => ({ id: r.id, name: r.originalName, sha256: r.sha256, size: r.sizeBytes })),
   });
   return rows;
 }
 
 async function list(user, { entityType, entityId }) {
-  await authorize(user, entityType, entityId, 'read');
-  const where =
-    entityType === 'TASK'
-      ? { deletedAt: null, OR: [{ entityType, entityId }, { taskId: entityId }] } // roll-up of everything on the task
-      : { deletedAt: null, entityType, entityId };
-  return prisma.attachment.findMany({
-    where,
-    select: {
-      id: true,
-      entityType: true,
-      entityId: true,
-      originalName: true,
-      mimeType: true,
-      sizeBytes: true,
-      sha256: true,
-      createdAt: true,
-      uploadedBy: { select: userMiniSelect },
-    },
-    orderBy: { createdAt: 'desc' },
+  const task = await authorize(user, entityType, entityId);
+  return prisma.task_attachments.findMany({
+    where: { task_id: task.task_id },
+    include: { uploader: { select: employeeMini } },
+    orderBy: { created_at: 'desc' },
   });
 }
 
-async function loadForAccess(user, id, mode) {
-  const a = await prisma.attachment.findUnique({ where: { id } });
-  if (!a || a.deletedAt) throw ApiError.notFound('Attachment');
-  await authorize(user, a.entityType, a.entityId, mode === 'delete' ? 'read' : mode);
-  return a;
+async function loadVisible(user, id) {
+  const a = await prisma.task_attachments.findUnique({ where: { attachment_id: id } });
+  if (!a) throw ApiError.notFound('Attachment');
+  const task = await tasks.loadTask(a.task_id).catch(() => null);
+  if (!task || !canViewTask(user, task)) throw ApiError.notFound('Attachment');
+  return { a, task };
+}
+
+function localPath(a) {
+  if (!a.storage_uri.startsWith(LOCAL)) throw ApiError.notFound('File'); // externally stored – not served by this API
+  return storedPath(a.storage_uri.slice(LOCAL.length));
 }
 
 async function download(user, id, ctx) {
-  const a = await loadForAccess(user, id, 'read');
-  const file = storedPath(a.storedName);
-  await fs.promises.access(file).catch(() => {
-    throw ApiError.notFound('File');
-  });
-  await audit.record(ctx, { action: 'ATTACHMENT_DOWNLOAD', entityType: 'ATTACHMENT', entityId: id });
-  return { attachment: a, path: file };
+  const { a } = await loadVisible(user, id);
+  const path = localPath(a);
+  if (!fs.existsSync(path)) throw ApiError.notFound('File');
+  await audit.record(ctx, { action: 'ATTACHMENT_DOWNLOAD', entityType: 'task_attachment', entityId: id });
+  return { attachment: a, path };
 }
 
 async function remove(user, id, ctx) {
-  const a = await loadForAccess(user, id, 'delete');
-  let allowed = a.uploadedById === user.id || hasFullVisibility(user);
-  if (!allowed && a.taskId) allowed = canEditTask(user, await tasks.loadTask(a.taskId));
-  if (!allowed) throw ApiError.forbidden('Only the uploader or task owner can delete this attachment');
-  await prisma.attachment.update({ where: { id }, data: { deletedAt: new Date() } });
-  await audit.record(ctx, { action: 'ATTACHMENT_DELETE', entityType: 'ATTACHMENT', entityId: id, before: a });
+  const { a, task } = await loadVisible(user, id);
+  if (a.uploaded_by !== user.id && !canEditTask(user, task) && !hasFullControl(user)) throw ApiError.forbidden();
+  await prisma.task_attachments.delete({ where: { attachment_id: id } });
+  if (a.storage_uri.startsWith(LOCAL)) await fs.promises.unlink(localPath(a)).catch(() => {});
+  await audit.record(ctx, { action: 'ATTACHMENT_DELETE', entityType: 'task', entityId: a.task_id, before: { attachment_id: id, file_name: a.file_name } });
 }
 
 module.exports = { create, list, download, remove, authorize };

@@ -3,49 +3,48 @@
 const { z, id, idParam } = require('../../middleware/validate');
 const { password } = require('../auth/auth.validation');
 const { paginationQuery } = require('../../utils/pagination');
+const { zEnum } = require('../../utils/enums');
 
-const role = z.enum(['EMPLOYEE', 'TEAM_LEAD', 'DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN']);
-const phone = z.string().trim().regex(/^\+?[0-9\s-]{6,20}$/, 'Invalid phone number');
+const apiRole = z.enum(['EMPLOYEE', 'TEAM_LEAD', 'DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN', 'SUPER_ADMIN']);
 
 module.exports = {
   list: {
     query: z.object({
       ...paginationQuery,
       q: z.string().trim().max(100).optional(),
-      teamId: id.optional(),
-      departmentId: id.optional(),
-      role: role.optional(),
-      status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+      team_id: id.optional(),
+      department_id: id.optional(),
+      account_status: zEnum('account_status').optional(),
     }),
   },
   byId: { params: idParam },
   create: {
     body: z.object({
-      employeeCode: z.string().trim().min(1).max(30),
-      name: z.string().trim().min(2).max(120),
-      email: z.email().toLowerCase(),
-      phone: phone.optional(),
-      designation: z.string().trim().max(120).optional(),
-      role: role.default('EMPLOYEE'),
-      teamId: id.optional().nullable(),
-      departmentId: id.optional().nullable(),
-      password,
+      employee_code: z.string().trim().min(1).max(40).optional().nullable(),
+      employee_name: z.string().trim().min(2).max(200),
+      email: z.email().max(320).toLowerCase(),
+      department_id: id.optional().nullable(),
+      team_id: id.optional().nullable(),
+      reporting_manager_id: id.optional().nullable(),
+      role_ids: z.array(id).max(20).optional(),
+      password: password.optional(),
     }),
   },
   update: {
     params: idParam,
     body: z
       .object({
-        name: z.string().trim().min(2).max(120).optional(),
-        phone: phone.optional().nullable(),
-        designation: z.string().trim().max(120).optional().nullable(),
-        role: role.optional(),
-        teamId: id.optional().nullable(),
-        departmentId: id.optional().nullable(),
-        employeeCode: z.string().trim().min(1).max(30).optional(),
-        email: z.email().toLowerCase().optional(),
+        employee_code: z.string().trim().min(1).max(40).optional().nullable(),
+        employee_name: z.string().trim().min(2).max(200).optional(),
+        email: z.email().max(320).toLowerCase().optional(),
+        department_id: id.optional().nullable(),
+        team_id: id.optional().nullable(),
+        reporting_manager_id: id.optional().nullable(),
+        account_status: zEnum('account_status').optional(),
       })
       .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
   },
-  resetPassword: { params: idParam, body: z.object({ newPassword: password }) },
+  setRoles: { params: idParam, body: z.object({ role_ids: z.array(id).max(20) }) },
+  setPassword: { params: idParam, body: z.object({ newPassword: password }) },
+  apiRole,
 };

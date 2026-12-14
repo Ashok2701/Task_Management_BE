@@ -9,63 +9,74 @@ const app = createApp();
 const PASSWORD = 'Passw0rd!Test';
 
 async function resetDb() {
-  const tables = await prisma.$queryRaw`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  const list = tables.map((t) => `"public"."${t.tablename}"`).join(', ');
+  const tables = await prisma.$queryRaw`SELECT tablename FROM pg_tables WHERE schemaname = 'tema_nexus'`;
+  const list = tables.map((t) => `tema_nexus."${t.tablename}"`).join(', ');
   if (list) await prisma.$executeRawUnsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
 }
 
+/** Employee row + `id` alias so tests can keep writing user.id. */
+const withId = (e) => ({ ...e, id: e.employee_id, name: e.employee_name });
+
 /**
  * Builds the reference organisation used across tests:
- *  Engineering dept (head: deptHead) → Full Stack team (lead: fsLead, member: john)
- *  ERP dept → X3 team (lead: x3Lead, member: paul)
- *  plus admin, management, and an outsider employee in a third team.
+ *  Engineering dept → Full Stack team (lead: fsLead, member: john); deptHead heads Engineering
+ *  ERP dept → X3 team (lead: x3Lead, member: paul), QA team (outsider)
+ *  plus admin (Administrator = Super Admin), opsAdmin (Admin) and management. Roles come from tema_nexus.roles/employee_roles.
  */
 async function seedOrg() {
   const passwordHash = await bcrypt.hash(PASSWORD, 4);
-  const eng = await prisma.department.create({ data: { name: 'Engineering', code: 'ENG' } });
-  const erp = await prisma.department.create({ data: { name: 'ERP', code: 'ERP' } });
-  const fs = await prisma.team.create({ data: { name: 'Full Stack', code: 'FS', departmentId: eng.id } });
-  const x3 = await prisma.team.create({ data: { name: 'X3', code: 'X3', departmentId: erp.id } });
-  const qa = await prisma.team.create({ data: { name: 'QA', code: 'QA', departmentId: erp.id } });
+  // production role names, plus Department Head (not in production yet) to cover that scope
+  // "Admin" (limited admin) is added by db/002_roles_and_teams.sql
+  const roleNames = ['Administrator', 'Admin', 'Employee', 'Project Manager', 'Team Lead', 'Department Head'];
+  const roles = {};
+  for (const role_name of roleNames) roles[role_name] = await prisma.roles.create({ data: { role_name } });
+
+  const eng = await prisma.departments.create({ data: { department_name: 'Engineering' } });
+  const erp = await prisma.departments.create({ data: { department_name: 'ERP' } });
+  const fs = await prisma.teams.create({ data: { team_name: 'Full Stack', department_id: eng.department_id } });
+  const x3 = await prisma.teams.create({ data: { team_name: 'X3', department_id: erp.department_id } });
+  const qa = await prisma.teams.create({ data: { team_name: 'QA', department_id: erp.department_id } });
 
   let n = 0;
-  const mk = (name, role, extra = {}) =>
-    prisma.user.create({
+  const mk = async (name, roleName, extra = {}) => {
+    const e = await prisma.employees.create({
       data: {
-        employeeCode: `T${String(++n).padStart(4, '0')}`,
-        name,
+        employee_code: `T${String(++n).padStart(4, '0')}`,
+        employee_name: name,
         email: `${name.toLowerCase().replace(/\s+/g, '.')}@test.local`,
-        role,
-        passwordHash,
         ...extra,
       },
     });
+    await prisma.employee_roles.create({ data: { employee_id: e.employee_id, role_id: roles[roleName].role_id } });
+    await prisma.employee_credentials.create({ data: { employee_id: e.employee_id, password_hash: passwordHash } });
+    return withId(e);
+  };
 
-  const admin = await mk('Admin', 'ADMIN');
-  const management = await mk('Manager', 'MANAGEMENT');
-  const deptHead = await mk('Dept Head', 'DEPARTMENT_HEAD', { departmentId: eng.id });
-  const fsLead = await mk('FS Lead', 'TEAM_LEAD', { teamId: fs.id, departmentId: eng.id });
-  const x3Lead = await mk('X3 Lead', 'TEAM_LEAD', { teamId: x3.id, departmentId: erp.id });
-  const john = await mk('John', 'EMPLOYEE', { teamId: fs.id, departmentId: eng.id });
-  const paul = await mk('Paul', 'EMPLOYEE', { teamId: x3.id, departmentId: erp.id });
-  const outsider = await mk('Olga', 'EMPLOYEE', { teamId: qa.id, departmentId: erp.id });
+  const admin = await mk('Admin', 'Administrator');
+  const opsAdmin = await mk('Ops Admin', 'Admin');
+  const management = await mk('Manager', 'Project Manager');
+  const deptHead = await mk('Dept Head', 'Department Head', { department_id: eng.department_id });
+  const fsLead = await mk('FS Lead', 'Team Lead', { team_id: fs.team_id, department_id: eng.department_id });
+  const x3Lead = await mk('X3 Lead', 'Team Lead', { team_id: x3.team_id, department_id: erp.department_id });
+  const john = await mk('John', 'Employee', { team_id: fs.team_id, department_id: eng.department_id });
+  const paul = await mk('Paul', 'Employee', { team_id: x3.team_id, department_id: erp.department_id });
+  const outsider = await mk('Olga', 'Employee', { team_id: qa.team_id, department_id: erp.department_id });
 
-  await prisma.department.update({ where: { id: eng.id }, data: { headId: deptHead.id } });
-  await prisma.team.update({ where: { id: fs.id }, data: { leadId: fsLead.id } });
-  await prisma.team.update({ where: { id: x3.id }, data: { leadId: x3Lead.id } });
+  await prisma.teams.update({ where: { team_id: fs.team_id }, data: { team_lead_employee_id: fsLead.id } });
+  await prisma.teams.update({ where: { team_id: x3.team_id }, data: { team_lead_employee_id: x3Lead.id } });
 
-  const coke = await prisma.client.create({
-    data: { code: 'COKE', name: 'Coke', contactEmail: 'buyer@coke.example', contactPhone: '+15550001' },
+  const coke = await prisma.clients.create({
+    data: { client_code: 'COKE', client_name: 'Coke', email: 'buyer@coke.example', phone: '+15550001' },
   });
-  const project = await prisma.project.create({
-    data: { code: 'COKE-ERP', name: 'Coke ERP', clientId: coke.id, teams: { connect: [{ id: fs.id }, { id: x3.id }] } },
+  const project = await prisma.projects.create({
+    data: { project_code: 'COKE-ERP', project_name: 'Coke ERP', client_id: coke.client_id, project_manager_id: fsLead.id },
   });
 
   return {
+    roles,
     depts: { eng, erp },
     teams: { fs, x3, qa },
-    users: { admin, management, deptHead, fsLead, x3Lead, john, paul, outsider },
+    users: { admin, opsAdmin, management, deptHead, fsLead, x3Lead, john, paul, outsider },
     client: coke,
     project,
   };

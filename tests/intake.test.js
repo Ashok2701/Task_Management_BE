@@ -87,42 +87,44 @@ describe('WhatsApp webhook', () => {
   test('rejects unsigned / wrongly signed deliveries', async () => {
     const res = await postWa(waPayload('wamid.1', '15550001', 'Please fix X3 invoices'), 'bad-secret');
     expect(res.status).toBe(401);
-    expect(await prisma.inboundMessage.count()).toBe(0);
+    expect(await prisma.incoming_whatsapp_messages.count()).toBe(0);
   });
 
-  test('task-like message → stored with reference → draft with client/priority/deadline/team → X3 lead notified', async () => {
-    const res = await postWa(
-      waPayload('wamid.2', '15550001', 'Urgent: invoice posting is failing in X3, please fix by tomorrow')
-    );
+  test('task-like message → raw event + message row → draft with client/priority/deadline/team → X3 lead notified', async () => {
+    const res = await postWa(waPayload('wamid.2', '15550001', 'Urgent: invoice posting is failing in X3, please fix by tomorrow'));
     expect(res.status).toBe(200);
-    expect(res.body.results[0].draftId).toBeTruthy();
-    const msg = await prisma.inboundMessage.findUnique({
-      where: { source_externalId: { source: 'WHATSAPP', externalId: 'wamid.2' } },
-    });
-    expect(msg).toMatchObject({ sender: '15550001', senderName: 'Coke Buyer', status: 'DRAFTED', isTaskLikely: true });
-    const draft = await prisma.taskDraft.findUnique({ where: { id: res.body.results[0].draftId } });
-    expect(draft.clientId).toBe(org.client.id); // matched by sender phone
-    expect(draft.teamId).toBe(org.teams.x3.id);
-    expect(draft.priority).toBe('HIGH');
-    expect(draft.dueDate).not.toBeNull();
-    const n = await prisma.notification.findFirst({ where: { type: 'DRAFT_PENDING_REVIEW', userId: org.users.x3Lead.id } });
+    expect(res.body.results[0].drafted).toBe(true);
+    const ev = await prisma.integration_events.findFirst({ where: { external_event_id: 'wamid.2' } });
+    expect(ev).toMatchObject({ source_type: 'WhatsApp', processing_status: 'Draft_Created' });
+    const msg = await prisma.incoming_whatsapp_messages.findUnique({ where: { external_message_id: 'wamid.2' } });
+    expect(msg).toMatchObject({ sender: '15550001', recipient: '123', processing_status: 'Draft_Created', client_id: org.client.client_id });
+    const d = msg.draft_payload;
+    expect(d).toMatchObject({ client_id: org.client.client_id, team_id: org.teams.x3.team_id, priority: 'High', sender_name: 'Coke Buyer', suggested_assignee_id: org.users.x3Lead.id });
+    expect(d.due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const n = await prisma.notifications.findFirst({ where: { related_entity_type: 'incoming_whatsapp_messages', employee_id: org.users.x3Lead.id } });
     expect(n).not.toBeNull();
-    // no task is created automatically
-    expect(await prisma.task.count()).toBe(0);
+    expect(await prisma.tasks.count()).toBe(0); // never automatic
   });
 
   test('webhook retries are idempotent', async () => {
     const res = await postWa(waPayload('wamid.2', '15550001', 'Urgent: invoice posting is failing in X3, please fix by tomorrow'));
     expect(res.body.results[0].duplicate).toBe(true);
-    expect(await prisma.taskDraft.count()).toBe(1);
+    expect(await prisma.incoming_whatsapp_messages.count()).toBe(1);
+    expect(await prisma.integration_events.count()).toBe(1);
   });
 
   test('chit-chat is stored but not drafted', async () => {
     const res = await postWa(waPayload('wamid.3', '15550001', 'Thanks!'));
-    expect(res.body.results[0].draftId).toBeNull();
-    const m = await prisma.inboundMessage.findFirst({ where: { externalId: 'wamid.3' } });
-    expect(m.status).toBe('RECEIVED');
-    expect(m.isTaskLikely).toBe(false);
+    expect(res.body.results[0].drafted).toBe(false);
+    const m = await prisma.incoming_whatsapp_messages.findUnique({ where: { external_message_id: 'wamid.3' } });
+    expect(m.processing_status).toBe('Received');
+  });
+
+  test('the same text re-sent within 24h is marked Duplicate of the first message', async () => {
+    await postWa(waPayload('wamid.2b', '15550001', 'Urgent: invoice posting is failing in X3, please fix by tomorrow'));
+    const m = await prisma.incoming_whatsapp_messages.findUnique({ where: { external_message_id: 'wamid.2b' } });
+    const first = await prisma.incoming_whatsapp_messages.findUnique({ where: { external_message_id: 'wamid.2' } });
+    expect(m).toMatchObject({ processing_status: 'Duplicate', duplicate_of: first.incoming_whatsapp_id });
   });
 });
 
@@ -132,6 +134,7 @@ describe('Email intake', () => {
       messageId: '<abc@coke.example>',
       from: 'ops@coke.example',
       fromName: 'Coke Ops',
+      to: 'support@tema.example',
       subject: 'Re: Pricing upload error',
       text: 'Hi team,\nThe price list upload is failing with an error. Please check before Friday.\n\nOn Mon, someone wrote:\n> old stuff',
     };
@@ -139,94 +142,89 @@ describe('Email intake', () => {
     expect(stale.status).toBe(401);
     const res = await postEmail(body);
     expect(res.status).toBe(202);
-    const draft = await prisma.taskDraft.findUnique({ where: { id: res.body.draftId }, include: { inboundMessage: true } });
-    expect(draft.title).toBe('Pricing upload error');
-    expect(draft.clientId).toBe(org.client.id); // matched by sender domain
-    expect(draft.inboundMessage.body).not.toMatch(/old stuff/);
+    expect(res.body.drafted).toBe(true);
+    const m = await prisma.incoming_emails.findUnique({ where: { external_message_id: '<abc@coke.example>' } });
+    expect(m.draft_payload.task_title).toBe('Pricing upload error');
+    expect(m).toMatchObject({ client_id: org.client.client_id, recipient: 'support@tema.example', subject: 'Re: Pricing upload error' });
+    expect(m.message_content).not.toMatch(/old stuff/);
   });
 });
 
 describe('Draft review workflow', () => {
-  let draftId;
+  let msgId;
+  const url = (id, suffix = '') => `/api/v1/intake/messages/whatsapp/${id}${suffix}`;
 
   beforeAll(async () => {
-    draftId = (await prisma.taskDraft.findFirst({ where: { teamId: org.teams.x3.id } })).id;
+    msgId = (await prisma.incoming_whatsapp_messages.findUnique({ where: { external_message_id: 'wamid.2' } })).incoming_whatsapp_id;
   });
 
   test('employees and other teams’ leads cannot see or act on the draft', async () => {
-    expect((await as(org.users.john).get(`/api/v1/intake/drafts/${draftId}`)).status).toBe(404);
-    expect((await as(org.users.fsLead).get(`/api/v1/intake/drafts/${draftId}`)).status).toBe(404);
-    expect((await as(org.users.john).get('/api/v1/intake/messages')).status).toBe(403);
-    const lead = await as(org.users.x3Lead).get('/api/v1/intake/drafts');
-    expect(lead.body.data.map((d) => d.id)).toContain(draftId);
+    expect((await as(org.users.fsLead).get(url(msgId))).status).toBe(404);
+    expect((await as(org.users.john).get(url(msgId))).status).toBe(404);
+    const lead = await as(org.users.x3Lead).get('/api/v1/intake/messages?source=whatsapp');
+    expect(lead.body.data.map((d) => d.message_id)).toEqual([msgId]);
+    const all = await as(org.users.management).get('/api/v1/intake/messages');
+    expect(all.body.data.length).toBeGreaterThanOrEqual(3); // both sources merged
   });
 
-  test('reviewer corrects the draft, then confirms and assigns → main task with source reference & audit', async () => {
-    const corr = await as(org.users.x3Lead).patch(`/api/v1/intake/drafts/${draftId}`, {
-      title: 'Coke: X3 invoice posting failure',
-      priority: 'CRITICAL',
-    });
+  test('reviewer corrects the draft, then confirms and assigns → main task (source WhatsApp) & audit', async () => {
+    const corr = await as(org.users.x3Lead).patch(url(msgId, '/draft'), { task_title: 'Coke: X3 invoice posting failure', priority: 'Critical' });
     expect(corr.status).toBe(200);
-    const res = await as(org.users.x3Lead).post(`/api/v1/intake/drafts/${draftId}/confirm`, {
-      assignedToId: org.users.paul.id,
-    });
+    expect(corr.body.data.processing_status).toBe('Awaiting_Confirmation');
+    const res = await as(org.users.x3Lead).post(url(msgId, '/confirm'), { assigned_to: org.users.paul.id });
     expect(res.status).toBe(201);
     const task = res.body.data;
-    expect(task.source).toBe('WHATSAPP');
-    expect(task.sourceReference).toMatch(/^inbound:/);
-    expect(task.priority).toBe('CRITICAL');
-    expect(task.assignedTo.id).toBe(org.users.paul.id);
-    const act = await prisma.taskActivity.findFirst({ where: { taskId: task.id, action: 'CREATED_FROM_INTAKE' } });
-    expect(act.meta.externalId).toBe('wamid.2');
-    const msg = await prisma.inboundMessage.findFirst({ where: { externalId: 'wamid.2' } });
-    expect(msg.status).toBe('CONVERTED');
-    expect(await prisma.auditLog.count({ where: { action: 'DRAFT_CONFIRM', entityId: draftId } })).toBe(1);
-    // cannot confirm twice
-    expect((await as(org.users.x3Lead).post(`/api/v1/intake/drafts/${draftId}/confirm`, {})).status).toBe(409);
+    expect(task).toMatchObject({ source: 'WhatsApp', priority: 'Critical', task_title: 'Coke: X3 invoice posting failure' });
+    expect(task.assignee.employee_id).toBe(org.users.paul.id);
+    expect(task.task_description).toMatch(/via WhatsApp from Coke Buyer <15550001>/);
+    const msg = await prisma.incoming_whatsapp_messages.findUnique({ where: { incoming_whatsapp_id: msgId } });
+    expect(msg).toMatchObject({ processing_status: 'Confirmed', linked_task_id: task.task_id, confirmed_by: org.users.x3Lead.id });
+    expect(await prisma.audit_logs.count({ where: { action: 'INTAKE_CONFIRM', entity_id: msgId } })).toBe(1);
+    expect((await as(org.users.x3Lead).post(url(msgId, '/confirm'), {})).status).toBe(409);
   });
 
-  test('a follow-up message about the same issue is flagged as duplicate and can be merged', async () => {
-    const res = await postWa(waPayload('wamid.4', '15550001', 'Coke X3 invoice posting failure still happening, please fix asap'));
-    const newDraft = res.body.results[0].draftId;
-    expect(newDraft).toBeTruthy();
-    const d = await as(org.users.x3Lead).get(`/api/v1/intake/drafts/${newDraft}`);
-    expect(d.body.data.duplicateCandidates.length).toBeGreaterThan(0);
-    const existing = d.body.data.duplicateCandidates[0].taskId;
+  test('a follow-up message about the same issue shows duplicate candidates and can be merged', async () => {
+    await postWa(waPayload('wamid.4', '15550001', 'Coke X3 invoice posting failure still happening, please fix asap'));
+    const m = await prisma.incoming_whatsapp_messages.findUnique({ where: { external_message_id: 'wamid.4' } });
+    const d = await as(org.users.x3Lead).get(url(m.incoming_whatsapp_id));
+    expect(d.body.data.draft_payload.duplicate_candidates.length).toBeGreaterThan(0);
+    const existing = d.body.data.draft_payload.duplicate_candidates[0].task_id;
 
-    const blocked = await as(org.users.x3Lead).post(`/api/v1/intake/drafts/${newDraft}/confirm`, {});
+    const blocked = await as(org.users.x3Lead).post(url(m.incoming_whatsapp_id, '/confirm'), {});
     expect(blocked.status).toBe(409);
     expect(blocked.body.error.code).toBe('DUPLICATE_SUSPECTED');
 
-    const merged = await as(org.users.x3Lead).post(`/api/v1/intake/drafts/${newDraft}/merge`, { taskId: existing });
+    const merged = await as(org.users.x3Lead).post(url(m.incoming_whatsapp_id, '/merge'), { task_id: existing });
     expect(merged.status).toBe(200);
-    const upd = await prisma.taskUpdate.findFirst({ where: { taskId: existing, type: 'NOTE' } });
-    expect(upd.message).toMatch(/WHATSAPP from Coke Buyer/);
-    expect(await prisma.task.count()).toBe(1); // still one main task
+    expect(merged.body.data.processing_status).toBe('Linked');
+    const upd = await prisma.task_updates.findFirst({ where: { task_id: existing, update_source: 'WhatsApp' } });
+    expect(upd.update_text).toMatch(/WhatsApp from Coke Buyer/);
+    expect(await prisma.tasks.count()).toBe(1); // still one main task
   });
 
-  test('manual review: a non-detected message can be turned into a draft or ignored', async () => {
-    await postWa(waPayload('wamid.5', '15550009', 'Coke wants the dashboard colours changed', 'Unknown'));
-    const m = await prisma.inboundMessage.findFirst({ where: { externalId: 'wamid.5' } });
-    // threshold may or may not draft this – force the manual path on a fresh low-score message
+  test('manual review: a low-score message can be turned into a draft, or ignored', async () => {
     await postWa(waPayload('wamid.6', '15550009', 'ok see you at 5', 'Unknown'));
-    const low = await prisma.inboundMessage.findFirst({ where: { externalId: 'wamid.6' } });
-    expect(low.status).toBe('RECEIVED');
-    const d = await as(org.users.admin).post(`/api/v1/intake/messages/${low.id}/draft`);
+    const low = await prisma.incoming_whatsapp_messages.findUnique({ where: { external_message_id: 'wamid.6' } });
+    expect(low.processing_status).toBe('Received');
+    const d = await as(org.users.admin).post(url(low.incoming_whatsapp_id, '/draft'));
     expect(d.status).toBe(201);
-    const rej = await as(org.users.admin).post(`/api/v1/intake/drafts/${d.body.data.id}/reject`, { reason: 'Not work' });
-    expect(rej.status).toBe(204);
-    const ign = await as(org.users.admin).post(`/api/v1/intake/messages/${m.id}/ignore`, { reason: 'duplicate chat' });
+    expect(d.body.data.processing_status).toBe('Draft_Created');
+    const ign = await as(org.users.admin).post(url(low.incoming_whatsapp_id, '/ignore'), { reason: 'Not work' });
     expect(ign.status).toBe(204);
+    const after = await prisma.incoming_whatsapp_messages.findUnique({ where: { incoming_whatsapp_id: low.incoming_whatsapp_id } });
+    expect(after.processing_status).toBe('Ignored');
+    expect(after.draft_payload.ignore_reason).toBe('Not work');
   });
 
   test('manual message entry by a reviewer', async () => {
-    const res = await as(org.users.fsLead).post('/api/v1/intake/messages', {
-      source: 'EMAIL',
+    const res = await as(org.users.admin).post('/api/v1/intake/messages', {
+      source: 'email',
       sender: 'it@coke.example',
       subject: 'Portal login error',
-      body: 'Users cannot log in to the Coke portal, please investigate today',
+      message_content: 'Users cannot log in to the Coke portal, please investigate today',
     });
     expect(res.status).toBe(201);
-    expect(res.body.data.draft).not.toBeNull();
+    expect(res.body.data.drafted).toBe(true);
+    expect(res.body.data.message.external_message_id).toMatch(/^manual:/);
   });
 });

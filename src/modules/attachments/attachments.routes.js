@@ -13,7 +13,7 @@ const r = Router();
 
 // Authorise against the target entity BEFORE accepting any bytes.
 const preAuthorize = async (req, res, next) => {
-  await s.authorize(req.user, req.valid.params.entityType, req.valid.params.entityId, 'write');
+  await s.authorize(req.user, req.valid.params.entityType, req.valid.params.entityId);
   next();
 };
 

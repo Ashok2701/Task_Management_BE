@@ -14,7 +14,9 @@ module.exports = {
   name: 'WHATSAPP',
   isEnabled: () => config.whatsapp.enabled && !!config.whatsapp.phoneNumberId && !!config.whatsapp.accessToken,
   async send(user, notification) {
-    if (!user?.phone) return { skipped: true, reason: 'User has no phone number' };
+    // tema_nexus.employees has no phone column; a phone can be supplied by a
+    // custom lookup (e.g. HR system) via user.phone. Without it, delivery is skipped.
+    if (!user?.phone) return { skipped: true, reason: 'No phone number on record' };
     const to = user.phone.replace(/[^0-9]/g, '');
     const template = process.env.WHATSAPP_TEMPLATE_NAME;
     const text = `${notification.title}\n${notification.body}`.slice(0, 1000);

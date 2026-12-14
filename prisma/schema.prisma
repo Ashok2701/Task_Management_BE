@@ -1,5 +1,11 @@
-// TEMA NEXUS – Enterprise Work Management
-// Prisma schema (PostgreSQL)
+// TEMA NEXUS – Prisma schema mapped 1:1 to the existing PostgreSQL schema `tema_nexus`.
+//
+// The database is the source of truth: this file was produced with `prisma db pull`
+// (relation fields renamed for readability) and is verified to produce an EMPTY
+// diff against db/schema/tema_nexus.sql + db/001_app_auth.sql.
+//
+// Never run `prisma migrate dev/deploy` against the shared database. Schema changes
+// go through reviewed SQL files in db/.  Point DATABASE_URL at ...?schema=tema_nexus
 
 generator client {
   provider = "prisma-client-js"
@@ -10,680 +16,715 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ───────────────────────────── Enums ─────────────────────────────
-
-enum Role {
-  EMPLOYEE
-  TEAM_LEAD
-  DEPARTMENT_HEAD
-  MANAGEMENT
-  ADMIN
+model application_settings {
+  setting_id    String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  setting_key   String     @unique @db.VarChar(150)
+  setting_value Json
+  description   String?
+  is_secret     Boolean    @default(false)
+  updated_by    String?    @db.Uuid
+  created_at    DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime   @default(now()) @db.Timestamptz(6)
+  updater       employees? @relation(fields: [updated_by], references: [employee_id], onUpdate: NoAction)
 }
 
-enum RecordStatus {
-  ACTIVE
-  INACTIVE
+model audit_logs {
+  audit_log_id      String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actor_employee_id String?    @db.Uuid
+  action            String     @db.VarChar(100)
+  entity_type       String     @db.VarChar(100)
+  entity_id         String?    @db.Uuid
+  old_values        Json?
+  new_values        Json?
+  ip_address        String?    @db.Inet
+  user_agent        String?
+  occurred_at       DateTime   @default(now()) @db.Timestamptz(6)
+  actor             employees? @relation(fields: [actor_employee_id], references: [employee_id], onUpdate: NoAction)
+
+  @@index([entity_type, entity_id, occurred_at(sort: Desc)], map: "ix_audit_entity_time")
 }
 
-enum ProjectStatus {
-  PLANNED
-  ACTIVE
-  ON_HOLD
-  COMPLETED
-  CANCELLED
-}
-
-enum TaskPriority {
-  LOW
-  MEDIUM
-  HIGH
-  CRITICAL
-}
-
-enum TaskStatus {
-  OPEN
-  IN_PROGRESS
-  ON_HOLD
-  BLOCKED
-  PENDING_VERIFICATION
-  COMPLETED
-  CANCELLED
-}
-
-enum TaskSource {
-  MANUAL
-  WHATSAPP
-  EMAIL
-  MEETING
-}
-
-enum TaskUpdateType {
-  COMMENT
-  PROGRESS
-  STATUS_CHANGE
-  NOTE
-}
-
-enum AssignmentRole {
-  OWNER
-  CONTRIBUTOR
-  REVIEWER
-}
-
-enum DependencyStatus {
-  ASSIGNED
-  ACKNOWLEDGED
-  IN_PROGRESS
-  BLOCKED
-  COMPLETED
-  CANCELLED
-}
-
-enum BlockerStatus {
-  OPEN
-  RESOLVED
-}
-
-enum Severity {
-  LOW
-  MEDIUM
-  HIGH
-  CRITICAL
-}
-
-enum SubmissionStatus {
-  SUBMITTED
-  REVIEWED
-  RETURNED
-}
-
-enum MeetingType {
-  CALL
-  MEETING
-}
-
-enum MeetingStatus {
-  SCHEDULED
-  COMPLETED
-  CANCELLED
-}
-
-enum ActionItemStatus {
-  OPEN
-  IN_PROGRESS
-  DONE
-  CANCELLED
-}
-
-enum NotificationType {
-  TASK_ASSIGNED
-  TASK_STATUS
-  TASK_UPDATED
-  TASK_OVERDUE
-  TASK_VERIFICATION
-  DEPENDENCY_ASSIGNED
-  DEPENDENCY_STATUS
-  BLOCKER_RAISED
-  BLOCKER_RESOLVED
-  MEETING_INVITE
-  ACTION_ITEM_ASSIGNED
-  SUBMISSION_REVIEWED
-  DRAFT_PENDING_REVIEW
-  SYSTEM
-}
-
-enum DeliveryChannel {
-  EMAIL
-  WHATSAPP
-}
-
-enum DeliveryStatus {
-  PENDING
-  SENT
-  FAILED
-  SKIPPED
-}
-
-enum MessageSource {
-  WHATSAPP
-  EMAIL
-}
-
-enum InboundStatus {
-  RECEIVED
-  DRAFTED
-  IGNORED
-  CONVERTED
-}
-
-enum DraftStatus {
-  PENDING_REVIEW
-  CONFIRMED
-  REJECTED
-  MERGED
-}
-
-// ─────────────────────── Organisation & Access ───────────────────────
-
-model Department {
-  id        String   @id @default(uuid())
-  name      String   @unique
-  code      String   @unique
-  headId    String?
-  head      User?    @relation("DepartmentHead", fields: [headId], references: [id])
-  teams     Team[]
-  members   User[]   @relation("DepartmentMembers")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model Team {
-  id           String           @id @default(uuid())
-  name         String           @unique
-  code         String           @unique
-  description  String?
-  departmentId String?
-  department   Department?      @relation(fields: [departmentId], references: [id])
-  leadId       String?
-  lead         User?            @relation("TeamLead", fields: [leadId], references: [id])
-  members      User[]           @relation("TeamMembers")
-  tasks        Task[]
-  dependencies TaskDependency[]
-  projects     Project[]
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-}
-
-model User {
-  id            String       @id @default(uuid())
-  employeeCode  String       @unique
-  name          String
-  email         String       @unique
-  phone         String?
-  designation   String?
-  passwordHash  String
-  role          Role         @default(EMPLOYEE)
-  status        RecordStatus @default(ACTIVE)
-  teamId        String?
-  team          Team?        @relation("TeamMembers", fields: [teamId], references: [id])
-  departmentId  String?
-  department    Department?  @relation("DepartmentMembers", fields: [departmentId], references: [id])
-  lastLoginAt   DateTime?
-  passwordChangedAt DateTime?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-
-  ledTeams            Team[]              @relation("TeamLead")
-  headedDepartments   Department[]        @relation("DepartmentHead")
-  refreshTokens       RefreshToken[]
-  createdTasks        Task[]              @relation("TaskCreatedBy")
-  assignedTasks       Task[]              @relation("TaskAssignedTo")
-  taskUpdates         TaskUpdate[]
-  taskActivities      TaskActivity[]
-  assignmentsReceived TaskAssignment[]    @relation("AssignmentAssignee")
-  assignmentsGiven    TaskAssignment[]    @relation("AssignmentAssigner")
-  dependenciesRequested TaskDependency[]  @relation("DependencyRequester")
-  dependenciesAssigned  TaskDependency[]  @relation("DependencyAssignee")
-  blockersRaised      Blocker[]           @relation("BlockerRaisedBy")
-  blockersOwned       Blocker[]           @relation("BlockerOwner")
-  blockersResolved    Blocker[]           @relation("BlockerResolvedBy")
-  submissions         DailySubmission[]   @relation("SubmissionAuthor")
-  submissionsReviewed DailySubmission[]   @relation("SubmissionReviewer")
-  meetingsOrganized   Meeting[]           @relation("MeetingOrganizer")
-  meetingParticipations MeetingParticipant[]
-  actionItems         MeetingActionItem[]
-  notifications       Notification[]
-  attachments         Attachment[]
-  auditLogs           AuditLog[]
-  clientsManaged      Client[]
-  projectsOwned       Project[]
-  draftsReviewed      TaskDraft[]         @relation("DraftReviewer")
-  draftsSuggested     TaskDraft[]         @relation("DraftSuggestedAssignee")
-
-  @@index([teamId])
-  @@index([departmentId])
-  @@index([role])
-}
-
-model RefreshToken {
-  id         String    @id @default(uuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash  String    @unique
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  replacedBy String?
-  createdIp  String?
-  createdAt  DateTime  @default(now())
-
-  @@index([userId])
-}
-
-// ─────────────────────── Clients & Projects ───────────────────────
-
-model Client {
-  id               String       @id @default(uuid())
-  code             String       @unique
-  name             String       @unique
-  industry         String?
-  contactName      String?
-  contactEmail     String?
-  contactPhone     String?
-  address          String?
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model calls {
+  call_id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id        String?    @db.Uuid
+  project_id       String?    @db.Uuid
+  task_id          String?    @db.Uuid
+  subject          String     @db.VarChar(300)
+  call_direction   String?    @db.VarChar(20)
+  contact_name     String?    @db.VarChar(200)
+  call_started_at  DateTime?  @db.Timestamptz(6)
+  duration_seconds Int?
   notes            String?
-  status           RecordStatus @default(ACTIVE)
-  accountManagerId String?
-  accountManager   User?        @relation(fields: [accountManagerId], references: [id])
-  projects         Project[]
-  tasks            Task[]
-  meetings         Meeting[]
-  drafts           TaskDraft[]
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  created_by       String?    @db.Uuid
+  created_at       DateTime   @default(now()) @db.Timestamptz(6)
+  client           clients?   @relation(fields: [client_id], references: [client_id], onUpdate: NoAction)
+  creator          employees? @relation(fields: [created_by], references: [employee_id], onUpdate: NoAction)
+  project          projects?  @relation(fields: [project_id], references: [project_id], onUpdate: NoAction)
+  task             tasks?     @relation(fields: [task_id], references: [task_id], onUpdate: NoAction)
 }
 
-model Project {
-  id          String        @id @default(uuid())
-  code        String        @unique
-  name        String
-  description String?
-  clientId    String
-  client      Client        @relation(fields: [clientId], references: [id])
-  ownerId     String?
-  owner       User?         @relation(fields: [ownerId], references: [id])
-  teams       Team[]
-  status      ProjectStatus @default(ACTIVE)
-  startDate   DateTime?
-  endDate     DateTime?
-  tasks       Task[]
-  meetings    Meeting[]
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-
-  @@unique([clientId, name])
-  @@index([clientId])
+model clients {
+  client_id                  String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_code                String?                      @unique @db.VarChar(50)
+  client_name                String                       @db.VarChar(200)
+  primary_contact_name       String?                      @db.VarChar(200)
+  email                      String?                      @db.VarChar(320)
+  phone                      String?                      @db.VarChar(40)
+  address                    String?
+  notes                      String?
+  is_active                  Boolean                      @default(true)
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  deleted_at                 DateTime?                    @db.Timestamptz(6)
+  calls                      calls[]
+  incoming_emails            incoming_emails[]
+  incoming_whatsapp_messages incoming_whatsapp_messages[]
+  issues                     issues[]
+  meetings                   meetings[]
+  projects                   projects[]
+  tasks                      tasks[]
 }
 
-// ───────────────────────────── Tasks ─────────────────────────────
+model daily_submissions {
+  submission_id     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id       String    @db.Uuid
+  submission_date   DateTime  @default(dbgenerated("CURRENT_DATE")) @db.Date
+  completed_work    String?
+  work_in_progress  String?
+  new_tasks         String?
+  blockers          String?
+  dependencies      String?
+  plan_for_tomorrow String?
+  submitted_at      DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime  @default(now()) @db.Timestamptz(6)
+  employee          employees @relation(fields: [employee_id], references: [employee_id], onUpdate: NoAction)
 
-model Task {
-  id              String       @id @default(uuid())
-  taskCode        String       @unique // human-readable unique Task ID e.g. TN-2026-000042
-  title           String
-  description     String
-  clientId        String?
-  client          Client?      @relation(fields: [clientId], references: [id])
-  projectId       String?
-  project         Project?     @relation(fields: [projectId], references: [id])
-  createdById     String
-  createdBy       User         @relation("TaskCreatedBy", fields: [createdById], references: [id])
-  assignedToId    String?
-  assignedTo      User?        @relation("TaskAssignedTo", fields: [assignedToId], references: [id])
-  teamId          String?
-  team            Team?        @relation(fields: [teamId], references: [id])
-  priority        TaskPriority @default(MEDIUM)
-  status          TaskStatus   @default(OPEN)
-  dueDate         DateTime?
-  completedAt     DateTime?
-  percentComplete Int          @default(0)
-  notes           String?
-  source          TaskSource   @default(MANUAL)
-  sourceReference String?      // e.g. inbound message id / meeting action item id
-  fingerprint     String       // normalised text used for duplicate detection
-  lastOverdueNotifiedAt DateTime?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  deletedAt       DateTime?
-
-  updates      TaskUpdate[]
-  activities   TaskActivity[]
-  assignments  TaskAssignment[]
-  dependencies TaskDependency[]
-  blockers     Blocker[]
-  attachments  Attachment[]
-  submissionItems DailySubmissionItem[]
-  actionItems  MeetingActionItem[]
-  drafts       TaskDraft[]        @relation("DraftCreatedTask")
-  mergedDrafts TaskDraft[]        @relation("DraftMergedTask")
-
-  @@index([clientId])
-  @@index([projectId])
-  @@index([assignedToId])
-  @@index([createdById])
-  @@index([teamId])
-  @@index([status])
-  @@index([dueDate])
+  @@unique([employee_id, submission_date])
+  @@index([submission_date, employee_id], map: "ix_daily_submissions_date")
 }
 
-/// User-authored updates linked to the single main task record
-model TaskUpdate {
-  id              String         @id @default(uuid())
-  taskId          String
-  task            Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  authorId        String
-  author          User           @relation(fields: [authorId], references: [id])
-  type            TaskUpdateType @default(COMMENT)
-  message         String
-  percentComplete Int?
-  oldStatus       TaskStatus?
-  newStatus       TaskStatus?
-  hoursSpent      Decimal?       @db.Decimal(5, 2)
-  createdAt       DateTime       @default(now())
-
-  @@index([taskId, createdAt])
+model departments {
+  department_id   String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  department_name String      @unique @db.VarChar(150)
+  description     String?
+  is_active       Boolean     @default(true)
+  created_at      DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime    @default(now()) @db.Timestamptz(6)
+  employees       employees[]
+  teams           teams[]
 }
 
-/// System-generated, immutable field-level activity history
-model TaskActivity {
-  id        String   @id @default(uuid())
-  taskId    String
-  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  actorId   String?
-  actor     User?    @relation(fields: [actorId], references: [id])
-  action    String   // CREATED, UPDATED, ASSIGNED, DEPENDENCY_ADDED, ...
-  field     String?
-  oldValue  String?
-  newValue  String?
-  meta      Json?
-  createdAt DateTime @default(now())
+model employee_roles {
+  employee_role_id String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id      String     @db.Uuid
+  role_id          String     @db.Uuid
+  assigned_by      String?    @db.Uuid
+  assigned_at      DateTime   @default(now()) @db.Timestamptz(6)
+  assigner         employees? @relation("employee_roles_assigned_byToemployees", fields: [assigned_by], references: [employee_id], onUpdate: NoAction)
+  employee         employees  @relation("employee_roles_employee_idToemployees", fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
+  role             roles      @relation(fields: [role_id], references: [role_id], onUpdate: NoAction)
 
-  @@index([taskId, createdAt])
+  @@unique([employee_id, role_id])
 }
 
-model TaskAssignment {
-  id           String         @id @default(uuid())
-  taskId       String
-  task         Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  assigneeId   String
-  assignee     User           @relation("AssignmentAssignee", fields: [assigneeId], references: [id])
-  assignedById String
-  assignedBy   User           @relation("AssignmentAssigner", fields: [assignedById], references: [id])
-  role         AssignmentRole @default(OWNER)
-  note         String?
-  active       Boolean        @default(true)
-  assignedAt   DateTime       @default(now())
-  endedAt      DateTime?
+model employees {
+  employee_id                String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_code              String?                      @unique @db.VarChar(40)
+  employee_name              String                       @db.VarChar(200)
+  email                      String                       @unique @db.VarChar(320)
+  department_id              String?                      @db.Uuid
+  team_id                    String?                      @db.Uuid
+  reporting_manager_id       String?                      @db.Uuid
+  account_status             account_status               @default(Active)
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  deleted_at                 DateTime?                    @db.Timestamptz(6)
+  application_settings       application_settings[]
+  audit_logs                 audit_logs[]
+  calls                      calls[]
+  daily_submissions          daily_submissions[]
+  employee_credentials       employee_credentials?
+  employee_roles_assigned    employee_roles[]             @relation("employee_roles_assigned_byToemployees")
+  employee_roles             employee_roles[]             @relation("employee_roles_employee_idToemployees")
+  department                 departments?                 @relation(fields: [department_id], references: [department_id], onUpdate: NoAction)
+  team                       teams?                       @relation("employees_team_idToteams", fields: [team_id], references: [team_id], onUpdate: NoAction)
+  reporting_manager          employees?                   @relation("employeesToemployees", fields: [reporting_manager_id], references: [employee_id], onUpdate: NoAction, map: "fk_employee_manager")
+  direct_reports             employees[]                  @relation("employeesToemployees")
+  incoming_emails            incoming_emails[]
+  incoming_whatsapp_messages incoming_whatsapp_messages[]
+  issue_updates              issue_updates[]
+  issues_assigned            issues[]                     @relation("issues_assigned_toToemployees")
+  issues_reported            issues[]                     @relation("issues_reported_byToemployees")
+  meeting_action_items       meeting_action_items[]
+  meeting_minutes            meeting_minutes[]
+  meeting_participants       meeting_participants[]
+  meetings                   meetings[]
+  notification_preferences   notification_preferences[]
+  notifications              notifications[]
+  project_milestones         project_milestones[]
+  projects                   projects[]
+  refresh_tokens             refresh_tokens[]
+  assignments_given          task_assignments[]           @relation("task_assignments_assigned_byToemployees")
+  task_assignments           task_assignments[]           @relation("task_assignments_employee_idToemployees")
+  task_attachments           task_attachments[]
+  dependencies_allocated     task_dependencies[]          @relation("task_dependencies_allocated_employee_idToemployees")
+  dependencies_requested     task_dependencies[]          @relation("task_dependencies_assigned_byToemployees")
+  task_status_history        task_status_history[]
+  task_updates               task_updates[]
+  tasks_assigned_by_me       tasks[]                      @relation("tasks_assigned_byToemployees")
+  tasks_assigned             tasks[]                      @relation("tasks_assigned_toToemployees")
+  tasks_closed               tasks[]                      @relation("tasks_closed_byToemployees")
+  tasks_created              tasks[]                      @relation("tasks_created_byToemployees")
+  tasks_tested               tasks[]                      @relation("tasks_tested_byToemployees")
+  teams_led                  teams[]                      @relation("teams_team_lead_employee_idToemployees")
 
-  @@index([taskId])
-  @@index([assigneeId, active])
+  @@index([reporting_manager_id], map: "ix_employees_manager")
 }
 
-model TaskDependency {
-  id              String           @id @default(uuid())
-  code            String           @unique // DEP-000123
-  taskId          String
-  task            Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  requestedById   String
-  requestedBy     User             @relation("DependencyRequester", fields: [requestedById], references: [id])
-  assigneeId      String
-  assignee        User             @relation("DependencyAssignee", fields: [assigneeId], references: [id])
-  teamId          String
-  team            Team             @relation(fields: [teamId], references: [id])
-  description     String
-  status          DependencyStatus @default(ASSIGNED)
-  dueDate         DateTime?
-  requiresLeadAcceptance Boolean   @default(false)
-  leadAcceptedAt  DateTime?
-  leadAcceptedById String?
-  acknowledgedAt  DateTime?
-  startedAt       DateTime?
-  completedAt     DateTime?
-  cancelledAt     DateTime?
-  resolutionNote  String?
-  blockers        Blocker[]
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model excel_task_import_staging {
+  staging_id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  import_batch_id         String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source_row_number       Int?
+  legacy_date             String?
+  legacy_month            String?
+  legacy_month_year       String?
+  legacy_client_name      String?
+  legacy_client_project   String?
+  legacy_task             String?
+  legacy_task_category    String?
+  legacy_owner            String?
+  legacy_team             String?
+  legacy_dependency       String?
+  legacy_blocked          String?
+  legacy_notes            String?
+  legacy_task_description String?
+  legacy_eta              String?
+  legacy_status           String?
+  legacy_priority         String?
+  legacy_percentage_done  String?
+  legacy_visible          String?
+  legacy_constant         String?
+  legacy_reason           String?
+  raw_payload             Json?
+  import_status           String    @default("Pending") @db.VarChar(30)
+  validation_errors       String?
+  imported_task_id        String?   @db.Uuid
+  imported_at             DateTime? @db.Timestamptz(6)
+  created_at              DateTime  @default(now()) @db.Timestamptz(6)
+  imported_task           tasks?    @relation(fields: [imported_task_id], references: [task_id], onUpdate: NoAction)
 
-  @@index([taskId])
-  @@index([assigneeId, status])
-  @@index([teamId, status])
+  @@index([import_batch_id, import_status], map: "ix_staging_batch_status")
 }
 
-model Blocker {
-  id           String          @id @default(uuid())
-  taskId       String
-  task         Task            @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  dependencyId String?
-  dependency   TaskDependency? @relation(fields: [dependencyId], references: [id])
-  raisedById   String
-  raisedBy     User            @relation("BlockerRaisedBy", fields: [raisedById], references: [id])
-  ownerId      String?
-  owner        User?           @relation("BlockerOwner", fields: [ownerId], references: [id])
-  title        String
-  description  String?
-  severity     Severity        @default(MEDIUM)
-  status       BlockerStatus   @default(OPEN)
-  resolution   String?
-  resolvedById String?
-  resolvedBy   User?           @relation("BlockerResolvedBy", fields: [resolvedById], references: [id])
-  resolvedAt   DateTime?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model incoming_emails {
+  incoming_email_id    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source_type          String            @default("Email") @db.VarChar(20)
+  external_message_id  String            @unique @db.VarChar(500)
+  sender               String?           @db.VarChar(500)
+  recipient            String?           @db.VarChar(500)
+  subject              String?
+  message_content      String?
+  received_at          DateTime          @db.Timestamptz(6)
+  client_id            String?           @db.Uuid
+  processing_status    processing_status @default(Received)
+  linked_task_id       String?           @db.Uuid
+  duplicate_of         String?           @db.Uuid
+  draft_payload        Json?
+  confirmed_by         String?           @db.Uuid
+  confirmed_at         DateTime?         @db.Timestamptz(6)
+  created_at           DateTime          @default(now()) @db.Timestamptz(6)
+  client               clients?          @relation(fields: [client_id], references: [client_id], onUpdate: NoAction)
+  confirmer            employees?        @relation(fields: [confirmed_by], references: [employee_id], onUpdate: NoAction)
+  duplicate_of_message incoming_emails?  @relation("incoming_emailsToincoming_emails", fields: [duplicate_of], references: [incoming_email_id], onUpdate: NoAction)
+  duplicates           incoming_emails[] @relation("incoming_emailsToincoming_emails")
+  linked_task          tasks?            @relation(fields: [linked_task_id], references: [task_id], onUpdate: NoAction)
 
-  @@index([taskId, status])
-  @@index([status])
+  @@index([processing_status, received_at(sort: Desc)], map: "ix_incoming_emails_status_date")
 }
 
-// ─────────────────────── Daily work submissions ───────────────────────
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model incoming_whatsapp_messages {
+  incoming_whatsapp_id String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source_type          String                       @default("WhatsApp") @db.VarChar(20)
+  external_message_id  String                       @unique @db.VarChar(500)
+  sender               String?                      @db.VarChar(500)
+  recipient            String?                      @db.VarChar(500)
+  message_content      String
+  received_at          DateTime                     @db.Timestamptz(6)
+  client_id            String?                      @db.Uuid
+  processing_status    processing_status            @default(Received)
+  linked_task_id       String?                      @db.Uuid
+  duplicate_of         String?                      @db.Uuid
+  draft_payload        Json?
+  confirmed_by         String?                      @db.Uuid
+  confirmed_at         DateTime?                    @db.Timestamptz(6)
+  created_at           DateTime                     @default(now()) @db.Timestamptz(6)
+  client               clients?                     @relation(fields: [client_id], references: [client_id], onUpdate: NoAction)
+  confirmer            employees?                   @relation(fields: [confirmed_by], references: [employee_id], onUpdate: NoAction)
+  duplicate_of_message incoming_whatsapp_messages?  @relation("incoming_whatsapp_messagesToincoming_whatsapp_messages", fields: [duplicate_of], references: [incoming_whatsapp_id], onUpdate: NoAction)
+  duplicates           incoming_whatsapp_messages[] @relation("incoming_whatsapp_messagesToincoming_whatsapp_messages")
+  linked_task          tasks?                       @relation(fields: [linked_task_id], references: [task_id], onUpdate: NoAction)
 
-model DailySubmission {
-  id            String               @id @default(uuid())
-  userId        String
-  user          User                 @relation("SubmissionAuthor", fields: [userId], references: [id])
-  workDate      DateTime             @db.Date
-  summary       String
-  totalHours    Decimal              @db.Decimal(5, 2)
-  status        SubmissionStatus     @default(SUBMITTED)
-  reviewedById  String?
-  reviewedBy    User?                @relation("SubmissionReviewer", fields: [reviewedById], references: [id])
-  reviewedAt    DateTime?
-  reviewComment String?
-  items         DailySubmissionItem[]
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
-
-  @@unique([userId, workDate])
-  @@index([workDate])
+  @@index([processing_status, received_at(sort: Desc)], map: "ix_incoming_whatsapp_status_date")
 }
 
-model DailySubmissionItem {
-  id              String          @id @default(uuid())
-  submissionId    String
-  submission      DailySubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
-  taskId          String?
-  task            Task?           @relation(fields: [taskId], references: [id])
-  description     String
-  hours           Decimal         @db.Decimal(5, 2)
-  percentComplete Int?
+model integration_events {
+  integration_event_id String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source_type          work_source
+  external_event_id    String?           @db.VarChar(500)
+  event_type           String            @db.VarChar(120)
+  payload              Json
+  processing_status    processing_status @default(Received)
+  error_message        String?
+  received_at          DateTime          @default(now()) @db.Timestamptz(6)
+  processed_at         DateTime?         @db.Timestamptz(6)
+  created_at           DateTime          @default(now()) @db.Timestamptz(6)
+
+  @@unique([source_type, external_event_id])
+  @@index([processing_status, received_at(sort: Desc)], map: "ix_integration_events_status_date")
 }
 
-// ─────────────────────── Calls & meetings ───────────────────────
-
-model Meeting {
-  id           String               @id @default(uuid())
-  title        String
-  type         MeetingType          @default(MEETING)
-  agenda       String?
-  minutes      String?
-  clientId     String?
-  client       Client?              @relation(fields: [clientId], references: [id])
-  projectId    String?
-  project      Project?             @relation(fields: [projectId], references: [id])
-  organizerId  String
-  organizer    User                 @relation("MeetingOrganizer", fields: [organizerId], references: [id])
-  scheduledAt  DateTime
-  durationMins Int                  @default(30)
-  location     String?
-  status       MeetingStatus        @default(SCHEDULED)
-  participants MeetingParticipant[]
-  actionItems  MeetingActionItem[]
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
-
-  @@index([scheduledAt])
+model issue_updates {
+  issue_update_id String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  issue_id        String        @db.Uuid
+  employee_id     String?       @db.Uuid
+  update_text     String
+  old_status      issue_status?
+  new_status      issue_status?
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  employee        employees?    @relation(fields: [employee_id], references: [employee_id], onUpdate: NoAction)
+  issue           issues        @relation(fields: [issue_id], references: [issue_id], onDelete: Cascade, onUpdate: NoAction)
 }
 
-model MeetingParticipant {
-  meetingId String
-  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User    @relation(fields: [userId], references: [id])
-  attended  Boolean?
+model issues {
+  issue_id      String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  issue_number  String          @unique @db.VarChar(30)
+  task_id       String?         @db.Uuid
+  client_id     String?         @db.Uuid
+  project_id    String?         @db.Uuid
+  title         String          @db.VarChar(300)
+  description   String?
+  status        issue_status    @default(Open)
+  priority      task_priority   @default(Medium)
+  reported_by   String?         @db.Uuid
+  assigned_to   String?         @db.Uuid
+  due_date      DateTime?       @db.Date
+  resolved_at   DateTime?       @db.Timestamptz(6)
+  created_at    DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime        @default(now()) @db.Timestamptz(6)
+  issue_updates issue_updates[]
+  assignee      employees?      @relation("issues_assigned_toToemployees", fields: [assigned_to], references: [employee_id], onUpdate: NoAction)
+  client        clients?        @relation(fields: [client_id], references: [client_id], onUpdate: NoAction)
+  project       projects?       @relation(fields: [project_id], references: [project_id], onUpdate: NoAction)
+  reporter      employees?      @relation("issues_reported_byToemployees", fields: [reported_by], references: [employee_id], onUpdate: NoAction)
+  task          tasks?          @relation(fields: [task_id], references: [task_id], onUpdate: NoAction)
 
-  @@id([meetingId, userId])
+  @@index([status, priority], map: "ix_issues_status_priority")
 }
 
-model MeetingActionItem {
-  id          String           @id @default(uuid())
-  meetingId   String
-  meeting     Meeting          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  description String
-  ownerId     String?
-  owner       User?            @relation(fields: [ownerId], references: [id])
-  dueDate     DateTime?
-  status      ActionItemStatus @default(OPEN)
-  taskId      String?          // set when converted to a main task
-  task        Task?            @relation(fields: [taskId], references: [id])
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-
-  @@index([ownerId, status])
+model meeting_action_items {
+  action_item_id     String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  meeting_id         String     @db.Uuid
+  task_id            String?    @db.Uuid
+  action_description String
+  assigned_to        String?    @db.Uuid
+  due_date           DateTime?  @db.Date
+  completed_at       DateTime?  @db.Timestamptz(6)
+  created_at         DateTime   @default(now()) @db.Timestamptz(6)
+  assignee           employees? @relation(fields: [assigned_to], references: [employee_id], onUpdate: NoAction)
+  meeting            meetings   @relation(fields: [meeting_id], references: [meeting_id], onDelete: Cascade, onUpdate: NoAction)
+  task               tasks?     @relation(fields: [task_id], references: [task_id], onUpdate: NoAction)
 }
 
-// ─────────────────────── Notifications ───────────────────────
-
-model Notification {
-  id         String                 @id @default(uuid())
-  userId     String
-  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type       NotificationType
-  title      String
-  body       String
-  entityType String?
-  entityId   String?
-  readAt     DateTime?
-  deliveries NotificationDelivery[]
-  createdAt  DateTime               @default(now())
-
-  @@index([userId, readAt])
-  @@index([userId, createdAt])
+model meeting_minutes {
+  minutes_id   String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  meeting_id   String     @unique @db.Uuid
+  minutes_text String
+  recorded_by  String?    @db.Uuid
+  recorded_at  DateTime   @default(now()) @db.Timestamptz(6)
+  meeting      meetings   @relation(fields: [meeting_id], references: [meeting_id], onDelete: Cascade, onUpdate: NoAction)
+  recorder     employees? @relation(fields: [recorded_by], references: [employee_id], onUpdate: NoAction)
 }
 
-model NotificationDelivery {
-  id             String          @id @default(uuid())
-  notificationId String
-  notification   Notification    @relation(fields: [notificationId], references: [id], onDelete: Cascade)
-  channel        DeliveryChannel
-  status         DeliveryStatus  @default(PENDING)
-  error          String?
-  attempts       Int             @default(0)
-  sentAt         DateTime?
-  createdAt      DateTime        @default(now())
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model meeting_participants {
+  meeting_participant_id String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  meeting_id             String    @db.Uuid
+  employee_id            String    @db.Uuid
+  attendance_status      String    @default("Invited") @db.VarChar(20)
+  employee               employees @relation(fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
+  meeting                meetings  @relation(fields: [meeting_id], references: [meeting_id], onDelete: Cascade, onUpdate: NoAction)
 
-  @@index([status])
+  @@unique([meeting_id, employee_id])
 }
 
-// ─────────────────────── Attachments & audit ───────────────────────
-
-model Attachment {
-  id           String    @id @default(uuid())
-  entityType   String    // TASK, TASK_UPDATE, MEETING, BLOCKER, DEPENDENCY, CLIENT, PROJECT
-  entityId     String
-  taskId       String?
-  task         Task?     @relation(fields: [taskId], references: [id])
-  originalName String
-  storedName   String    @unique
-  mimeType     String
-  sizeBytes    Int
-  sha256       String
-  uploadedById String
-  uploadedBy   User      @relation(fields: [uploadedById], references: [id])
-  createdAt    DateTime  @default(now())
-  deletedAt    DateTime?
-
-  @@index([entityType, entityId])
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model meetings {
+  meeting_id           String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id            String?                @db.Uuid
+  project_id           String?                @db.Uuid
+  subject              String                 @db.VarChar(300)
+  agenda               String?
+  meeting_location     String?
+  meeting_url          String?
+  starts_at            DateTime               @db.Timestamptz(6)
+  ends_at              DateTime?              @db.Timestamptz(6)
+  organizer_id         String?                @db.Uuid
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  meeting_action_items meeting_action_items[]
+  meeting_minutes      meeting_minutes?
+  meeting_participants meeting_participants[]
+  client               clients?               @relation(fields: [client_id], references: [client_id], onUpdate: NoAction)
+  organizer            employees?             @relation(fields: [organizer_id], references: [employee_id], onUpdate: NoAction)
+  project              projects?              @relation(fields: [project_id], references: [project_id], onUpdate: NoAction)
 }
 
-model AuditLog {
-  id         String   @id @default(uuid())
-  actorId    String?
-  actor      User?    @relation(fields: [actorId], references: [id])
-  action     String   // e.g. TASK_CREATE, LOGIN, USER_ROLE_CHANGE
-  entityType String
-  entityId   String?
-  before     Json?
-  after      Json?
-  ip         String?
-  userAgent  String?
-  requestId  String?
-  createdAt  DateTime @default(now())
+model notification_preferences {
+  preference_id    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id      String    @db.Uuid
+  event_key        String    @db.VarChar(100)
+  in_app_enabled   Boolean   @default(true)
+  email_enabled    Boolean   @default(false)
+  whatsapp_enabled Boolean   @default(false)
+  updated_at       DateTime  @default(now()) @db.Timestamptz(6)
+  employee         employees @relation(fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
 
-  @@index([entityType, entityId])
-  @@index([actorId, createdAt])
-  @@index([createdAt])
+  @@unique([employee_id, event_key])
 }
 
-// ─────────────────────── WhatsApp / Email intake ───────────────────────
+model notifications {
+  notification_id     String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id         String              @db.Uuid
+  title               String              @db.VarChar(250)
+  message             String
+  related_entity_type String?             @db.VarChar(60)
+  related_entity_id   String?             @db.Uuid
+  status              notification_status @default(Unread)
+  created_at          DateTime            @default(now()) @db.Timestamptz(6)
+  read_at             DateTime?           @db.Timestamptz(6)
+  employee            employees           @relation(fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
 
-model InboundMessage {
-  id          String        @id @default(uuid())
-  source      MessageSource
-  externalId  String        // WhatsApp message id / email Message-ID
-  sender      String        // phone number or email address
-  senderName  String?
-  subject     String?
-  body        String
-  receivedAt  DateTime
-  raw         Json?
-  status      InboundStatus @default(RECEIVED)
-  isTaskLikely Boolean      @default(false)
-  taskScore   Float         @default(0)
-  drafts      TaskDraft[]
-  createdAt   DateTime      @default(now())
-
-  @@unique([source, externalId])
-  @@index([status])
+  @@index([employee_id, status, created_at(sort: Desc)], map: "ix_notifications_employee_status")
 }
 
-model TaskDraft {
-  id                  String         @id @default(uuid())
-  inboundMessageId    String?
-  inboundMessage      InboundMessage? @relation(fields: [inboundMessageId], references: [id])
-  title               String
-  description         String
-  clientId            String?
-  client              Client?        @relation(fields: [clientId], references: [id])
-  teamId              String?
-  priority            TaskPriority   @default(MEDIUM)
-  dueDate             DateTime?
-  suggestedAssigneeId String?
-  suggestedAssignee   User?          @relation("DraftSuggestedAssignee", fields: [suggestedAssigneeId], references: [id])
-  extracted           Json?          // raw extraction result & confidence per field
-  duplicateCandidates Json?          // [{taskId, taskCode, title, score}]
-  status              DraftStatus    @default(PENDING_REVIEW)
-  reviewedById        String?
-  reviewedBy          User?          @relation("DraftReviewer", fields: [reviewedById], references: [id])
-  reviewedAt          DateTime?
-  reviewNote          String?
-  createdTaskId       String?
-  createdTask         Task?          @relation("DraftCreatedTask", fields: [createdTaskId], references: [id])
-  mergedIntoTaskId    String?
-  mergedIntoTask      Task?          @relation("DraftMergedTask", fields: [mergedIntoTaskId], references: [id])
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
-
-  @@index([status])
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model project_milestones {
+  milestone_id     String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  project_id       String     @db.Uuid
+  milestone_name   String     @db.VarChar(200)
+  description      String?
+  due_date         DateTime?  @db.Date
+  completed_at     DateTime?  @db.Timestamptz(6)
+  milestone_status String     @default("Pending") @db.VarChar(30)
+  created_by       String?    @db.Uuid
+  created_at       DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime   @default(now()) @db.Timestamptz(6)
+  creator          employees? @relation(fields: [created_by], references: [employee_id], onUpdate: NoAction)
+  project          projects   @relation(fields: [project_id], references: [project_id], onDelete: Cascade, onUpdate: NoAction)
 }
 
-// ─────────────────────── Config & sequences ───────────────────────
-
-model SystemSetting {
-  key       String   @id
-  value     Json
-  updatedAt DateTime @updatedAt
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model projects {
+  project_id         String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id          String               @db.Uuid
+  project_code       String?              @unique @db.VarChar(60)
+  project_name       String               @db.VarChar(200)
+  description        String?
+  project_status     String               @default("Active") @db.VarChar(40)
+  start_date         DateTime?            @db.Date
+  target_end_date    DateTime?            @db.Date
+  actual_end_date    DateTime?            @db.Date
+  project_manager_id String?              @db.Uuid
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  deleted_at         DateTime?            @db.Timestamptz(6)
+  calls              calls[]
+  issues             issues[]
+  meetings           meetings[]
+  project_milestones project_milestones[]
+  client             clients              @relation(fields: [client_id], references: [client_id], onUpdate: NoAction)
+  project_manager    employees?           @relation(fields: [project_manager_id], references: [employee_id], onUpdate: NoAction)
+  tasks              tasks[]
 }
 
-model Counter {
-  key   String @id
-  value Int    @default(0)
+model roles {
+  role_id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  role_name      String           @unique @db.VarChar(100)
+  description    String?
+  is_system_role Boolean          @default(false)
+  created_at     DateTime         @default(now()) @db.Timestamptz(6)
+  employee_roles employee_roles[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model task_assignments {
+  task_assignment_id String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id            String     @db.Uuid
+  employee_id        String     @db.Uuid
+  team_id            String?    @db.Uuid
+  assigned_by        String?    @db.Uuid
+  assigned_at        DateTime   @default(now()) @db.Timestamptz(6)
+  unassigned_at      DateTime?  @db.Timestamptz(6)
+  assignment_note    String?
+  assigner           employees? @relation("task_assignments_assigned_byToemployees", fields: [assigned_by], references: [employee_id], onUpdate: NoAction)
+  employee           employees  @relation("task_assignments_employee_idToemployees", fields: [employee_id], references: [employee_id], onUpdate: NoAction)
+  task               tasks      @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+  team               teams?     @relation(fields: [team_id], references: [team_id], onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model task_attachments {
+  attachment_id   String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id         String     @db.Uuid
+  uploaded_by     String?    @db.Uuid
+  file_name       String     @db.VarChar(500)
+  storage_uri     String
+  mime_type       String?    @db.VarChar(150)
+  file_size_bytes BigInt?
+  created_at      DateTime   @default(now()) @db.Timestamptz(6)
+  task            tasks      @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+  uploader        employees? @relation(fields: [uploaded_by], references: [employee_id], onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model task_dependencies {
+  dependency_id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  main_task_id           String            @db.Uuid
+  dependency_team_id     String            @db.Uuid
+  allocated_employee_id  String?           @db.Uuid
+  dependency_description String
+  status                 dependency_status @default(Assigned)
+  assigned_by            String?           @db.Uuid
+  assigned_at            DateTime          @default(now()) @db.Timestamptz(6)
+  due_date               DateTime?         @db.Date
+  completed_at           DateTime?         @db.Timestamptz(6)
+  created_at             DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime          @default(now()) @db.Timestamptz(6)
+  allocated_employee     employees?        @relation("task_dependencies_allocated_employee_idToemployees", fields: [allocated_employee_id], references: [employee_id], onUpdate: NoAction)
+  assigner               employees?        @relation("task_dependencies_assigned_byToemployees", fields: [assigned_by], references: [employee_id], onUpdate: NoAction)
+  dependency_team        teams             @relation(fields: [dependency_team_id], references: [team_id], onUpdate: NoAction)
+  main_task              tasks             @relation(fields: [main_task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([allocated_employee_id, status], map: "ix_task_dependencies_employee")
+  @@index([main_task_id, status], map: "ix_task_dependencies_task_status")
+  @@index([dependency_team_id, status], map: "ix_task_dependencies_team")
+}
+
+model task_status_history {
+  status_history_id String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id           String       @db.Uuid
+  previous_status   task_status?
+  new_status        task_status
+  changed_by        String?      @db.Uuid
+  change_reason     String?
+  changed_at        DateTime     @default(now()) @db.Timestamptz(6)
+  changer           employees?   @relation(fields: [changed_by], references: [employee_id], onUpdate: NoAction)
+  task              tasks        @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([task_id, changed_at(sort: Desc)], map: "ix_task_history_task_time")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model task_updates {
+  task_update_id      String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id             String      @db.Uuid
+  employee_id         String      @db.Uuid
+  update_text         String
+  progress_percentage Decimal?    @db.Decimal(5, 2)
+  hours_spent         Decimal?    @db.Decimal(8, 2)
+  update_source       work_source @default(Manual)
+  created_at          DateTime    @default(now()) @db.Timestamptz(6)
+  employee            employees   @relation(fields: [employee_id], references: [employee_id], onUpdate: NoAction)
+  task                tasks       @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([task_id, created_at(sort: Desc)], map: "ix_task_updates_task_time")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tasks {
+  task_id                    String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_number                String                       @unique @default(dbgenerated("('TSK-'::text || lpad((nextval('task_number_seq'::regclass))::text, 7, '0'::text))")) @db.VarChar(30)
+  client_id                  String?                      @db.Uuid
+  project_id                 String?                      @db.Uuid
+  task_title                 String                       @db.VarChar(300)
+  task_description           String?
+  task_category              task_category                @default(Other)
+  created_by                 String                       @db.Uuid
+  assigned_to                String?                      @db.Uuid
+  assigned_by                String?                      @db.Uuid
+  team_id                    String?                      @db.Uuid
+  task_date                  DateTime                     @default(dbgenerated("CURRENT_DATE")) @db.Date
+  due_date                   DateTime?                    @db.Date
+  priority                   task_priority                @default(Medium)
+  status                     task_status                  @default(New)
+  percentage_completed       Decimal                      @default(0) @db.Decimal(5, 2)
+  is_blocked                 Boolean                      @default(false)
+  blocker_reason             String?
+  dependency_available       Boolean                      @default(true)
+  source                     work_source                  @default(Manual)
+  actual_completion_date     DateTime?                    @db.Timestamptz(6)
+  tested_by                  String?                      @db.Uuid
+  tested_at                  DateTime?                    @db.Timestamptz(6)
+  closed_by                  String?                      @db.Uuid
+  closed_at                  DateTime?                    @db.Timestamptz(6)
+  legacy_visible             String?
+  legacy_constant            String?
+  legacy_reason              String?
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  deleted_at                 DateTime?                    @db.Timestamptz(6)
+  calls                      calls[]
+  excel_task_import_staging  excel_task_import_staging[]
+  incoming_emails            incoming_emails[]
+  incoming_whatsapp_messages incoming_whatsapp_messages[]
+  issues                     issues[]
+  meeting_action_items       meeting_action_items[]
+  task_assignments           task_assignments[]
+  task_attachments           task_attachments[]
+  task_dependencies          task_dependencies[]
+  task_status_history        task_status_history[]
+  task_updates               task_updates[]
+  assigner                   employees?                   @relation("tasks_assigned_byToemployees", fields: [assigned_by], references: [employee_id], onUpdate: NoAction)
+  assignee                   employees?                   @relation("tasks_assigned_toToemployees", fields: [assigned_to], references: [employee_id], onUpdate: NoAction)
+  client                     clients?                     @relation(fields: [client_id], references: [client_id], onDelete: Restrict, onUpdate: NoAction)
+  closer                     employees?                   @relation("tasks_closed_byToemployees", fields: [closed_by], references: [employee_id], onUpdate: NoAction)
+  creator                    employees                    @relation("tasks_created_byToemployees", fields: [created_by], references: [employee_id], onUpdate: NoAction)
+  project                    projects?                    @relation(fields: [project_id], references: [project_id], onDelete: Restrict, onUpdate: NoAction)
+  team                       teams?                       @relation(fields: [team_id], references: [team_id], onUpdate: NoAction)
+  tester                     employees?                   @relation("tasks_tested_byToemployees", fields: [tested_by], references: [employee_id], onUpdate: NoAction)
+
+  @@index([client_id], map: "ix_tasks_client")
+  @@index([created_at(sort: Desc)], map: "ix_tasks_created_at")
+  @@index([project_id], map: "ix_tasks_project")
+}
+
+model teams {
+  team_id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  department_id         String?             @db.Uuid
+  team_name             String              @unique @db.VarChar(150)
+  team_lead_employee_id String?             @db.Uuid
+  description           String?
+  is_active             Boolean             @default(true)
+  created_at            DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime            @default(now()) @db.Timestamptz(6)
+  members               employees[]         @relation("employees_team_idToteams")
+  task_assignments      task_assignments[]
+  task_dependencies     task_dependencies[]
+  tasks                 tasks[]
+  team_lead             employees?          @relation("teams_team_lead_employee_idToemployees", fields: [team_lead_employee_id], references: [employee_id], onUpdate: NoAction, map: "fk_team_lead")
+  department            departments?        @relation(fields: [department_id], references: [department_id], onDelete: Restrict, onUpdate: NoAction)
+}
+
+model employee_credentials {
+  employee_id         String    @id @db.Uuid
+  password_hash       String
+  password_changed_at DateTime  @default(now()) @db.Timestamptz(6)
+  last_login_at       DateTime? @db.Timestamptz(6)
+  failed_login_count  Int       @default(0)
+  locked_until        DateTime? @db.Timestamptz(6)
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @db.Timestamptz(6)
+  employee            employees @relation(fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model refresh_tokens {
+  token_id    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id String    @db.Uuid
+  token_hash  String    @unique @db.VarChar(128)
+  expires_at  DateTime  @db.Timestamptz(6)
+  revoked_at  DateTime? @db.Timestamptz(6)
+  replaced_by String?   @db.Uuid
+  created_ip  String?   @db.VarChar(64)
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  employee    employees @relation(fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([employee_id], map: "ix_refresh_tokens_employee")
+}
+
+enum account_status {
+  Active
+  Inactive
+  Suspended
+}
+
+enum dependency_status {
+  Assigned
+  Acknowledged
+  In_Progress  @map("In Progress")
+  Blocked
+  Completed
+  Cancelled
+}
+
+enum issue_status {
+  Open
+  In_Progress @map("In Progress")
+  Blocked
+  Resolved
+  Closed
+  Cancelled
+}
+
+enum notification_status {
+  Unread
+  Read
+  Archived
+}
+
+enum processing_status {
+  Received
+  Pending_Review        @map("Pending Review")
+  Draft_Created         @map("Draft Created")
+  Awaiting_Confirmation @map("Awaiting Confirmation")
+  Confirmed
+  Linked
+  Ignored
+  Failed
+  Duplicate
+}
+
+enum task_category {
+  Development
+  Bug_Fix       @map("Bug Fix")
+  Support
+  Research
+  Testing
+  Deployment
+  Documentation
+  Meeting
+  Other
+}
+
+enum task_priority {
+  Low
+  Medium
+  High
+  Critical
+}
+
+enum task_status {
+  Draft
+  New
+  Assigned
+  In_Progress       @map("In Progress")
+  On_Hold           @map("On Hold")
+  Blocked
+  Ready_for_Testing @map("Ready for Testing")
+  Testing
+  Reopened
+  Completed
+  Cancelled
+}
+
+enum work_source {
+  Manual
+  Email
+  WhatsApp
+  Call
+  Meeting
+  Import
 }

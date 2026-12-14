@@ -6,38 +6,32 @@ const { validate, z, id } = require('../../middleware/validate');
 const { requirePermission } = require('../../middleware/rbac');
 const { PERMISSIONS: P } = require('../../config/permissions');
 const { paginationQuery, toPrisma, envelope } = require('../../utils/pagination');
-const { userMiniSelect } = require('../../utils/sanitize');
+const { employeeMini } = require('../../utils/sanitize');
 
 const listSchema = {
   query: z.object({
     ...paginationQuery,
-    actorId: id.optional(),
-    entityType: z.string().trim().max(50).optional(),
-    entityId: z.string().trim().max(100).optional(),
-    action: z.string().trim().max(50).optional(),
+    actor_employee_id: id.optional(),
+    entity_type: z.string().trim().max(100).optional(),
+    entity_id: id.optional(),
+    action: z.string().trim().max(100).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
   }),
 };
 
-// Controller
 async function list(req, res) {
   const q = req.valid.query;
   const where = {
-    ...(q.actorId && { actorId: q.actorId }),
-    ...(q.entityType && { entityType: q.entityType }),
-    ...(q.entityId && { entityId: q.entityId }),
+    ...(q.actor_employee_id && { actor_employee_id: q.actor_employee_id }),
+    ...(q.entity_type && { entity_type: q.entity_type }),
+    ...(q.entity_id && { entity_id: q.entity_id }),
     ...(q.action && { action: q.action }),
-    ...((q.from || q.to) && { createdAt: { ...(q.from && { gte: q.from }), ...(q.to && { lte: q.to }) } }),
+    ...((q.from || q.to) && { occurred_at: { ...(q.from && { gte: q.from }), ...(q.to && { lte: q.to }) } }),
   };
   const [items, total] = await prisma.$transaction([
-    prisma.auditLog.findMany({
-      where,
-      include: { actor: { select: userMiniSelect } },
-      orderBy: { createdAt: 'desc' },
-      ...toPrisma(q),
-    }),
-    prisma.auditLog.count({ where }),
+    prisma.audit_logs.findMany({ where, include: { actor: { select: employeeMini } }, orderBy: { occurred_at: 'desc' }, ...toPrisma(q) }),
+    prisma.audit_logs.count({ where }),
   ]);
   res.json(envelope(items, total, q));
 }

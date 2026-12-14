@@ -57,18 +57,19 @@ async function receive(req, res) {
   }
   const e = parsed.data;
   const r = await inbound.ingest({
-    source: 'EMAIL',
+    source: 'email',
     externalId: e.messageId,
     sender: e.from,
     senderName: e.fromName,
+    recipient: Array.isArray(e.to) ? e.to.join(', ') : e.to,
     subject: e.subject,
     body: cleanBody(e.text) || e.text,
     receivedAt: e.receivedAt || new Date(),
     raw: { to: e.to, subject: e.subject },
   });
   res.status(r.duplicateDelivery ? 200 : 202).json({
-    messageId: r.message.id,
-    draftId: r.draft?.id || null,
+    messageId: r.message.message_id,
+    drafted: !!r.draft,
     duplicate: !!r.duplicateDelivery,
   });
 }

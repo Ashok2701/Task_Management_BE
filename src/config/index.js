@@ -22,6 +22,8 @@ const schema = z.object({
   JWT_ISSUER: z.string().default('tema-nexus'),
   JWT_AUDIENCE: z.string().default('tema-nexus-web'),
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
+  LOGIN_MAX_FAILED: z.coerce.number().int().positive().default(5),
+  LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
 
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:5173'),
   TRUST_PROXY: z.string().default('false'),
@@ -77,6 +79,11 @@ if (!parsed.success) {
 
 const env = parsed.data;
 
+if (!/[?&]schema=tema_nexus\b/.test(env.DATABASE_URL)) {
+  // eslint-disable-next-line no-console
+  console.warn('WARNING: DATABASE_URL should end with ?schema=tema_nexus so queries target the tema_nexus schema.');
+}
+
 module.exports = {
   env: env.NODE_ENV,
   isProd: env.NODE_ENV === 'production',
@@ -92,6 +99,7 @@ module.exports = {
     audience: env.JWT_AUDIENCE,
   },
   bcryptRounds: env.BCRYPT_ROUNDS,
+  login: { maxFailed: env.LOGIN_MAX_FAILED, lockMinutes: env.LOGIN_LOCK_MINUTES },
   corsOrigins: env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
   trustProxy: env.TRUST_PROXY === 'true' ? 1 : env.TRUST_PROXY === 'false' ? false : env.TRUST_PROXY,
   rateLimit: {

@@ -7,8 +7,12 @@ module.exports = {
   get: async (req, res) => res.json({ data: await s.get(req.user, req.valid.params.id) }),
   create: async (req, res) => res.status(201).json({ data: await s.create(req.user, req.body, req.auditCtx) }),
   update: async (req, res) => res.json({ data: await s.update(req.user, req.valid.params.id, req.body, req.auditCtx) }),
-  attendance: async (req, res) =>
-    res.json({ data: await s.recordAttendance(req.user, req.valid.params.id, req.body, req.auditCtx) }),
+  remove: async (req, res) => {
+    await s.remove(req.user, req.valid.params.id, req.auditCtx);
+    res.status(204).end();
+  },
+  setMinutes: async (req, res) => res.json({ data: await s.setMinutes(req.user, req.valid.params.id, req.body, req.auditCtx) }),
+  attendance: async (req, res) => res.json({ data: await s.attendance(req.user, req.valid.params.id, req.body, req.auditCtx) }),
   addActionItem: async (req, res) =>
     res.status(201).json({ data: await s.addActionItem(req.user, req.valid.params.id, req.body, req.auditCtx) }),
   updateActionItem: async (req, res) =>

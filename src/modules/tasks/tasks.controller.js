@@ -26,3 +26,16 @@ module.exports = {
     res.status(204).end();
   },
 };
+module.exports.statusHistory = async (req, res) => {
+  const s = require('./tasks.service');
+  const prisma = require('../../config/prisma');
+  const { employeeMini } = require('../../utils/sanitize');
+  await s.getVisibleTask(req.user, req.valid.params.id);
+  res.json({
+    data: await prisma.task_status_history.findMany({
+      where: { task_id: req.valid.params.id },
+      include: { changer: { select: employeeMini } },
+      orderBy: { changed_at: 'asc' },
+    }),
+  });
+};

@@ -1,20 +1,21 @@
 {
   "name": "tema-nexus-backend",
   "version": "1.0.0",
-  "description": "TEMA NEXUS – enterprise work management API",
+  "description": "TEMA NEXUS \u2013 enterprise work management API",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
     "db:seed": "node prisma/seed.js",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "test": "jest --runInBand",
     "test:coverage": "jest --runInBand --coverage",
     "docs:export": "node scripts/export-openapi.js && node scripts/export-api-md.js",
-    "worker": "node src/jobs/worker.js"
+    "worker": "node src/jobs/worker.js",
+    "db:check": "node scripts/db-check.js",
+    "postinstall": "prisma generate",
+    "admin:create": "node scripts/create-admin.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
@@ -28,6 +29,7 @@
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
+    "pg": "^8.23.1",
     "prisma": "^6.19.3",
     "swagger-ui-express": "^5.0.1",
     "yaml": "^2.9.1",

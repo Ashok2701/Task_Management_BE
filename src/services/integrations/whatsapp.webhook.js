@@ -48,10 +48,11 @@ function parse(payload) {
         else if (['image', 'document', 'video', 'audio'].includes(msg.type)) body = msg[msg.type]?.caption || `[${msg.type} received]`;
         if (!body) continue;
         out.push({
-          source: 'WHATSAPP',
+          source: 'whatsapp',
           externalId: String(msg.id),
           sender: String(msg.from),
           senderName: names[msg.from] || null,
+          recipient: v.metadata?.display_phone_number || v.metadata?.phone_number_id || null,
           body: String(body),
           receivedAt: msg.timestamp ? new Date(Number(msg.timestamp) * 1000) : new Date(),
           raw: { id: msg.id, type: msg.type, context: msg.context || null, phoneNumberId: v.metadata?.phone_number_id },
@@ -69,7 +70,7 @@ async function receive(req, res) {
   for (const m of messages) {
     try {
       const r = await inbound.ingest(m);
-      results.push({ externalId: m.externalId, messageId: r.message.id, draftId: r.draft?.id || null, duplicate: !!r.duplicateDelivery });
+      results.push({ externalId: m.externalId, messageId: r.message.message_id, drafted: !!r.draft, duplicate: !!r.duplicateDelivery });
     } catch (err) {
       logger.error('WhatsApp ingest failed', { externalId: m.externalId, err: err.message });
     }

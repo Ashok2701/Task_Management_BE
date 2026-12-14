@@ -3,127 +3,155 @@
 const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const audit = require('../../services/audit.service');
-const { hashPassword } = require('../auth/auth.service');
-const { publicUser } = require('../../utils/sanitize');
+const auth = require('../auth/auth.service');
 const { toPrisma, envelope } = require('../../utils/pagination');
-const { hasPermission, PERMISSIONS: P } = require('../../config/permissions');
+const { employeeDirectory } = require('../../utils/sanitize');
+const { hasPermission, PERMISSIONS: P, ROLE_RANK } = require('../../config/permissions');
+const { effectiveRole } = require('../../config/roles');
 
-const directorySelect = {
-  id: true,
-  employeeCode: true,
-  name: true,
-  email: true,
-  phone: true,
-  designation: true,
-  role: true,
-  status: true,
-  teamId: true,
-  departmentId: true,
-  team: { select: { id: true, name: true, code: true } },
-  department: { select: { id: true, name: true, code: true } },
+/**
+ * Only a Super Admin may grant Admin/Super Admin, or touch an account that holds one.
+ * Stops an Admin from promoting themselves (or a friend) to full access.
+ */
+const PRIVILEGED_RANK = ROLE_RANK.ADMIN;
+const isSuper = (actor) => actor.role === 'SUPER_ADMIN';
+
+async function assertGrantable(actor, roleIds = []) {
+  if (isSuper(actor) || !roleIds.length) return;
+  const rows = await prisma.roles.findMany({ where: { role_id: { in: roleIds } }, select: { role_name: true } });
+  const blocked = rows.filter((r) => ROLE_RANK[effectiveRole([r.role_name])] >= PRIVILEGED_RANK).map((r) => r.role_name);
+  if (blocked.length) throw ApiError.forbidden(`Only a Super Admin can grant: ${blocked.join(', ')}`);
+}
+
+async function assertManageable(actor, id) {
+  if (isSuper(actor) || actor.id === id) return;
+  const roles = await prisma.employee_roles.findMany({ where: { employee_id: id }, select: { role: { select: { role_name: true } } } });
+  if (ROLE_RANK[effectiveRole(roles.map((x) => x.role.role_name))] >= PRIVILEGED_RANK) {
+    throw ApiError.forbidden('Only a Super Admin can change an Admin account');
+  }
+}
+
+const withRole = (e) => e && {
+  ...e,
+  api_role: effectiveRole(e.employee_roles.map((r) => r.role.role_name)),
 };
 
 async function list(actor, q) {
-  const where = {};
-  // Only admins can browse deactivated accounts
-  where.status = hasPermission(actor.role, P.USER_DEACTIVATE) ? q.status : 'ACTIVE';
-  if (q.teamId) where.teamId = q.teamId;
-  if (q.departmentId) where.departmentId = q.departmentId;
-  if (q.role) where.role = q.role;
+  const isAdmin = hasPermission(actor.role, P.USER_DEACTIVATE);
+  const where = { deleted_at: null, account_status: isAdmin ? q.account_status : 'Active' };
+  if (q.team_id) where.team_id = q.team_id;
+  if (q.department_id) where.department_id = q.department_id;
   if (q.q) {
     where.OR = [
-      { name: { contains: q.q, mode: 'insensitive' } },
+      { employee_name: { contains: q.q, mode: 'insensitive' } },
       { email: { contains: q.q, mode: 'insensitive' } },
-      { employeeCode: { contains: q.q, mode: 'insensitive' } },
+      { employee_code: { contains: q.q, mode: 'insensitive' } },
     ];
   }
   const [items, total] = await prisma.$transaction([
-    prisma.user.findMany({ where, select: directorySelect, orderBy: { name: 'asc' }, ...toPrisma(q) }),
-    prisma.user.count({ where }),
+    prisma.employees.findMany({ where, select: employeeDirectory, orderBy: { employee_name: 'asc' }, ...toPrisma(q) }),
+    prisma.employees.count({ where }),
   ]);
-  return envelope(items, total, q);
+  return envelope(items.map(withRole), total, q);
 }
 
 async function get(actor, id) {
-  const user = await prisma.user.findUnique({
-    where: { id },
+  const e = await prisma.employees.findUnique({
+    where: { employee_id: id },
     select: {
-      ...directorySelect,
-      lastLoginAt: true,
-      createdAt: true,
-      ledTeams: { select: { id: true, name: true } },
-      headedDepartments: { select: { id: true, name: true } },
+      ...employeeDirectory,
+      deleted_at: true,
+      teams_led: { select: { team_id: true, team_name: true } },
+      employee_credentials: { select: { last_login_at: true } },
     },
   });
-  if (!user) throw ApiError.notFound('User');
-  if (user.status !== 'ACTIVE' && !hasPermission(actor.role, P.USER_DEACTIVATE)) throw ApiError.notFound('User');
-  if (actor.id !== id && !hasPermission(actor.role, P.USER_UPDATE)) delete user.lastLoginAt;
-  return user;
+  const isAdmin = hasPermission(actor.role, P.USER_DEACTIVATE);
+  if (!e || (e.deleted_at && !isAdmin) || (e.account_status !== 'Active' && !isAdmin)) throw ApiError.notFound('Employee');
+  const { employee_credentials: cred, ...rest } = e;
+  return { ...withRole(rest), has_login: !!cred, last_login_at: actor.id === id || isAdmin ? cred?.last_login_at || null : undefined };
 }
 
-async function create(data, ctx) {
-  const { password, ...rest } = data;
-  const user = await prisma.user.create({ data: { ...rest, passwordHash: await hashPassword(password) } });
-  await audit.record(ctx, { action: 'USER_CREATE', entityType: 'USER', entityId: user.id, after: publicUser(user) });
-  return publicUser(user);
+async function create(actor, body, ctx) {
+  const { role_ids = [], password, ...data } = body;
+  await assertGrantable(actor, role_ids);
+  const emp = await prisma.$transaction(async (tx) => {
+    const e = await tx.employees.create({ data });
+    if (role_ids.length) {
+      await tx.employee_roles.createMany({
+        data: role_ids.map((role_id) => ({ employee_id: e.employee_id, role_id, assigned_by: ctx.actorId })),
+      });
+    }
+    if (password) await auth.setPassword(e.employee_id, password, tx);
+    await audit.record(ctx, { action: 'EMPLOYEE_CREATE', entityType: 'employee', entityId: e.employee_id, after: { ...data, role_ids } }, tx);
+    return e;
+  });
+  return get({ role: 'ADMIN', id: ctx.actorId }, emp.employee_id);
 }
 
-const SELF_EDITABLE = new Set(['name', 'phone']);
+const SELF_EDITABLE = new Set(['employee_name']);
 
 async function update(actor, id, data, ctx) {
-  const before = await prisma.user.findUnique({ where: { id } });
-  if (!before) throw ApiError.notFound('User');
-
-  const isAdmin = hasPermission(actor.role, P.USER_UPDATE);
-  if (!isAdmin) {
+  const before = await prisma.employees.findUnique({ where: { employee_id: id } });
+  if (!before || before.deleted_at) throw ApiError.notFound('Employee');
+  if (!hasPermission(actor.role, P.USER_UPDATE)) {
     if (actor.id !== id) throw ApiError.forbidden();
     const illegal = Object.keys(data).filter((k) => !SELF_EDITABLE.has(k));
     if (illegal.length) throw ApiError.forbidden(`You cannot change: ${illegal.join(', ')}`);
   }
-  if (data.role && data.role !== before.role) {
-    if (!hasPermission(actor.role, P.USER_CHANGE_ROLE)) throw ApiError.forbidden('Only Admin/PMO can change roles');
-    if (actor.id === id) throw ApiError.badRequest('You cannot change your own role');
-  }
-
-  const user = await prisma.user.update({ where: { id }, data });
-  await audit.record(ctx, {
-    action: data.role && data.role !== before.role ? 'USER_ROLE_CHANGE' : 'USER_UPDATE',
-    entityType: 'USER',
-    entityId: id,
-    before: publicUser(before),
-    after: publicUser(user),
+  if (actor.id !== id) await assertManageable(actor, id);
+  if (data.account_status && actor.id === id) throw ApiError.badRequest('You cannot change your own account status');
+  const after = await prisma.$transaction(async (tx) => {
+    const e = await tx.employees.update({ where: { employee_id: id }, data });
+    if (data.account_status && data.account_status !== 'Active') {
+      await tx.refresh_tokens.updateMany({ where: { employee_id: id, revoked_at: null }, data: { revoked_at: new Date() } });
+    }
+    return e;
   });
-  return publicUser(user);
+  await audit.record(ctx, { action: 'EMPLOYEE_UPDATE', entityType: 'employee', entityId: id, before, after });
+  return get(actor, id);
 }
 
-async function setStatus(actor, id, status, ctx) {
-  if (actor.id === id) throw ApiError.badRequest('You cannot change your own account status');
-  const before = await prisma.user.findUnique({ where: { id } });
-  if (!before) throw ApiError.notFound('User');
-  const ops = [prisma.user.update({ where: { id }, data: { status } })];
-  if (status === 'INACTIVE') {
-    ops.push(prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }));
-  }
-  const [user] = await prisma.$transaction(ops);
-  await audit.record(ctx, {
-    action: status === 'INACTIVE' ? 'USER_DEACTIVATE' : 'USER_ACTIVATE',
-    entityType: 'USER',
-    entityId: id,
-    before: { status: before.status },
-    after: { status },
-  });
-  return publicUser(user);
-}
-
-async function resetPassword(id, newPassword, ctx) {
+async function setRoles(actor, id, roleIds, ctx) {
+  if (actor.id === id) throw ApiError.badRequest('You cannot change your own roles');
+  await assertManageable(actor, id);
+  await assertGrantable(actor, roleIds);
+  const before = await prisma.employee_roles.findMany({ where: { employee_id: id }, include: { role: true } });
   await prisma.$transaction([
-    prisma.user.update({
-      where: { id },
-      data: { passwordHash: await hashPassword(newPassword), passwordChangedAt: new Date() },
+    prisma.employee_roles.deleteMany({ where: { employee_id: id, role_id: { notIn: roleIds } } }),
+    prisma.employee_roles.createMany({
+      data: roleIds.map((role_id) => ({ employee_id: id, role_id, assigned_by: actor.id })),
+      skipDuplicates: true,
     }),
-    prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }),
   ]);
-  await audit.record(ctx, { action: 'USER_PASSWORD_RESET', entityType: 'USER', entityId: id });
+  await audit.record(ctx, {
+    action: 'EMPLOYEE_ROLE_CHANGE',
+    entityType: 'employee',
+    entityId: id,
+    before: { roles: before.map((r) => r.role.role_name) },
+    after: { role_ids: roleIds },
+  });
+  return get(actor, id);
 }
 
-module.exports = { list, get, create, update, setStatus, resetPassword };
+async function setPassword(actor, id, newPassword, ctx) {
+  await assertManageable(actor, id);
+  const e = await prisma.employees.findUnique({ where: { employee_id: id }, select: { employee_id: true } });
+  if (!e) throw ApiError.notFound('Employee');
+  await auth.setPassword(id, newPassword);
+  await audit.record(ctx, { action: 'EMPLOYEE_PASSWORD_SET', entityType: 'employee', entityId: id });
+}
+
+async function remove(actor, id, ctx) {
+  if (actor.id === id) throw ApiError.badRequest('You cannot delete yourself');
+  await assertManageable(actor, id);
+  await prisma.$transaction([
+    prisma.employees.update({ where: { employee_id: id }, data: { deleted_at: new Date(), account_status: 'Inactive' } }),
+    prisma.refresh_tokens.updateMany({ where: { employee_id: id, revoked_at: null }, data: { revoked_at: new Date() } }),
+  ]);
+  await audit.record(ctx, { action: 'EMPLOYEE_DELETE', entityType: 'employee', entityId: id });
+}
+
+const listRoles = () => prisma.roles.findMany({ orderBy: { role_name: 'asc' } }).then((rows) =>
+  rows.map((r) => ({ ...r, api_role: effectiveRole([r.role_name]) })));
+
+module.exports = { list, get, create, update, setRoles, setPassword, remove, listRoles };

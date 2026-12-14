@@ -9,9 +9,8 @@ const { PERMISSIONS: P } = require('../../config/permissions');
 
 const r = Router();
 r.get('/', requirePermission(P.SUBMISSION_WRITE), validate(v.list), c.list);
-r.post('/', requirePermission(P.SUBMISSION_WRITE), validate(v.upsert), c.upsert); // create or replace for workDate
+r.post('/', requirePermission(P.SUBMISSION_WRITE), validate(v.upsert), c.upsert); // create or replace for submission_date
 r.get('/missing', requirePermission(P.SUBMISSION_REVIEW), validate(v.missing), c.missing);
 r.get('/:id', requirePermission(P.SUBMISSION_WRITE), validate(v.byId), c.get);
-r.post('/:id/review', requirePermission(P.SUBMISSION_REVIEW), validate(v.review), c.review);
 
 module.exports = r;

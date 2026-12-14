@@ -1,89 +1,66 @@
 'use strict';
 
 /**
- * Row-level data scoping.
- *
- * req.user (populated by middleware/auth.js) contains:
- *   id, role, teamId, departmentId,
- *   managedTeamIds  – teams this person leads, or (for Department Heads) all teams in their departments
+ * Row-level data scoping on tema_nexus tables.
+ * req.user: { id, role, teamId, departmentId, managedTeamIds }
  */
+// Management sees everything but only edits work it is involved in; Admin/Super Admin can do both.
+const FULL_VISIBILITY = new Set(['SUPER_ADMIN', 'ADMIN', 'MANAGEMENT']);
+const FULL_CONTROL = new Set(['SUPER_ADMIN', 'ADMIN']);
 
-const FULL_VISIBILITY = new Set(['ADMIN', 'MANAGEMENT']);
+const hasFullVisibility = (user) => FULL_VISIBILITY.has(user.role);
+const hasFullControl = (user) => FULL_CONTROL.has(user.role);
 
-function hasFullVisibility(user) {
-  return FULL_VISIBILITY.has(user.role);
-}
-
-function involvementFilter(userId) {
+function involvement(userId) {
   return [
-    { createdById: userId },
-    { assignedToId: userId },
-    { assignments: { some: { assigneeId: userId, active: true } } },
-    { dependencies: { some: { OR: [{ assigneeId: userId }, { requestedById: userId }] } } },
+    { created_by: userId },
+    { assigned_to: userId },
+    { task_assignments: { some: { employee_id: userId, unassigned_at: null } } },
+    { task_dependencies: { some: { OR: [{ allocated_employee_id: userId }, { assigned_by: userId }] } } },
   ];
 }
 
-/** Prisma `where` fragment limiting tasks to what the user may see. */
+/** Prisma `where` limiting tasks to what the user may see. */
 function taskVisibilityWhere(user) {
-  if (hasFullVisibility(user)) return { deletedAt: null };
-  const or = involvementFilter(user.id);
-  if (user.teamId) or.push({ teamId: user.teamId });
+  if (hasFullVisibility(user)) return { deleted_at: null };
+  const or = involvement(user.id);
+  if (user.teamId) or.push({ team_id: user.teamId });
   if (user.managedTeamIds?.length) {
-    or.push({ teamId: { in: user.managedTeamIds } });
-    // Team Leads / Dept Heads see tasks that depend on their teams
-    or.push({ dependencies: { some: { teamId: { in: user.managedTeamIds } } } });
+    or.push({ team_id: { in: user.managedTeamIds } });
+    or.push({ task_dependencies: { some: { dependency_team_id: { in: user.managedTeamIds } } } });
   }
-  return { deletedAt: null, OR: or };
+  return { deleted_at: null, OR: or };
 }
 
-/** Can the user see this specific (already loaded) task? Needs task.dependencies & task.assignments loaded. */
+/** task must include task_assignments (active) and task_dependencies. */
 function canViewTask(user, task) {
-  if (!task || task.deletedAt) return false;
+  if (!task || task.deleted_at) return false;
   if (hasFullVisibility(user)) return true;
-  if (task.createdById === user.id || task.assignedToId === user.id) return true;
-  if (user.teamId && task.teamId === user.teamId) return true;
-  if (task.teamId && user.managedTeamIds?.includes(task.teamId)) return true;
-  if ((task.assignments || []).some((a) => a.assigneeId === user.id && a.active)) return true;
-  if (
-    (task.dependencies || []).some(
-      (d) =>
-        d.assigneeId === user.id ||
-        d.requestedById === user.id ||
-        user.managedTeamIds?.includes(d.teamId)
-    )
-  )
-    return true;
-  return false;
+  if (task.created_by === user.id || task.assigned_to === user.id) return true;
+  if (user.teamId && task.team_id === user.teamId) return true;
+  if (task.team_id && user.managedTeamIds?.includes(task.team_id)) return true;
+  if ((task.task_assignments || []).some((a) => a.employee_id === user.id && !a.unassigned_at)) return true;
+  return (task.task_dependencies || []).some(
+    (d) => d.allocated_employee_id === user.id || d.assigned_by === user.id || user.managedTeamIds?.includes(d.dependency_team_id)
+  );
 }
 
-/** Can the user modify the main task record (fields, status, closure)? */
 function canEditTask(user, task) {
-  if (!task || task.deletedAt) return false;
-  if (hasFullVisibility(user)) return true;
-  if (task.createdById === user.id || task.assignedToId === user.id) return true;
-  if (task.teamId && user.managedTeamIds?.includes(task.teamId)) return true;
-  return false;
+  if (!task || task.deleted_at) return false;
+  if (hasFullControl(user)) return true;
+  if (task.created_by === user.id || task.assigned_to === user.id) return true;
+  return !!task.team_id && !!user.managedTeamIds?.includes(task.team_id);
 }
 
-/** Can the user (re)assign this task to someone? */
 function canAssignTask(user, task) {
-  if (hasFullVisibility(user)) return true;
-  if (task.teamId && user.managedTeamIds?.includes(task.teamId)) return true;
-  // Creators may assign the tasks they raised
-  return task.createdById === user.id;
+  if (hasFullControl(user)) return true;
+  if (task.team_id && user.managedTeamIds?.includes(task.team_id)) return true;
+  return task.created_by === user.id;
 }
 
-/** Is `user` allowed to manage records belonging to the given team? */
 function managesTeam(user, teamId) {
-  if (hasFullVisibility(user)) return true;
+  if (hasFullControl(user)) return true;
   return !!teamId && !!user.managedTeamIds?.includes(teamId);
 }
 
-module.exports = {
-  hasFullVisibility,
-  taskVisibilityWhere,
-  canViewTask,
-  canEditTask,
-  canAssignTask,
-  managesTeam,
-};
+module.exports = { hasFullVisibility, hasFullControl, taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, managesTeam };

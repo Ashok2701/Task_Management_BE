@@ -20,7 +20,7 @@ module.exports = {
     res.set('Content-Security-Policy', "default-src 'none'; sandbox");
     res.set('Cache-Control', 'private, no-store');
     // Always force download – never render user-supplied content inline
-    res.download(path, attachment.originalName, { headers: { 'Content-Type': attachment.mimeType } });
+    res.download(path, attachment.file_name, { headers: { 'Content-Type': attachment.mime_type || 'application/octet-stream' } });
   },
   remove: async (req, res) => {
     await s.remove(req.user, req.valid.params.id, req.auditCtx);

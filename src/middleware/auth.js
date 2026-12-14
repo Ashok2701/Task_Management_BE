@@ -4,37 +4,49 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
+const { effectiveRole } = require('../config/roles');
 
-async function loadAuthUser(userId) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
+/**
+ * Loads the employee behind a token and derives:
+ *  role            – effective API role (employee_roles → roles.role_name, plus team leadership)
+ *  managedTeamIds  – teams led (teams.team_lead_employee_id) and, for Department Heads,
+ *                    every team in their department
+ */
+async function loadAuthUser(employeeId) {
+  const e = await prisma.employees.findUnique({
+    where: { employee_id: employeeId },
     select: {
-      id: true,
-      name: true,
+      employee_id: true,
+      employee_name: true,
       email: true,
-      role: true,
-      status: true,
-      teamId: true,
-      departmentId: true,
-      passwordChangedAt: true,
-      ledTeams: { select: { id: true } },
-      headedDepartments: { select: { id: true, teams: { select: { id: true } } } },
+      account_status: true,
+      deleted_at: true,
+      team_id: true,
+      department_id: true,
+      employee_credentials: { select: { password_changed_at: true } },
+      employee_roles: { select: { role: { select: { role_name: true } } } },
+      teams_led: { where: { is_active: true }, select: { team_id: true } },
     },
   });
-  if (!user) return null;
-  const managed = new Set(user.ledTeams.map((t) => t.id));
-  for (const d of user.headedDepartments) d.teams.forEach((t) => managed.add(t.id));
+  if (!e) return null;
+  const roleNames = e.employee_roles.map((r) => r.role.role_name);
+  const role = effectiveRole(roleNames, { leadsATeam: e.teams_led.length > 0 });
+  const managed = new Set(e.teams_led.map((t) => t.team_id));
+  if (role === 'DEPARTMENT_HEAD' && e.department_id) {
+    const deptTeams = await prisma.teams.findMany({ where: { department_id: e.department_id }, select: { team_id: true } });
+    deptTeams.forEach((t) => managed.add(t.team_id));
+  }
   return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    status: user.status,
-    teamId: user.teamId,
-    departmentId: user.departmentId,
-    passwordChangedAt: user.passwordChangedAt,
+    id: e.employee_id,
+    name: e.employee_name,
+    email: e.email,
+    role,
+    roleNames,
+    active: e.account_status === 'Active' && !e.deleted_at,
+    teamId: e.team_id,
+    departmentId: e.department_id,
+    passwordChangedAt: e.employee_credentials?.password_changed_at || null,
     managedTeamIds: [...managed],
-    headedDepartmentIds: user.headedDepartments.map((d) => d.id),
   };
 }
 
@@ -52,13 +64,13 @@ async function authenticate(req, res, next) {
       audience: config.jwt.audience,
     });
   } catch (err) {
-    const code = err.name === 'TokenExpiredError' ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN';
-    return next(ApiError.unauthorized(code === 'TOKEN_EXPIRED' ? 'Access token expired' : 'Invalid token', code));
+    const expired = err.name === 'TokenExpiredError';
+    return next(ApiError.unauthorized(expired ? 'Access token expired' : 'Invalid token', expired ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN'));
   }
   if (payload.typ !== 'access') return next(ApiError.unauthorized('Invalid token', 'INVALID_TOKEN'));
 
   const user = await loadAuthUser(payload.sub);
-  if (!user || user.status !== 'ACTIVE') return next(ApiError.unauthorized('Account inactive or not found'));
+  if (!user || !user.active) return next(ApiError.unauthorized('Account inactive or not found'));
   if (user.passwordChangedAt && payload.iat * 1000 < user.passwordChangedAt.getTime() - 1000) {
     return next(ApiError.unauthorized('Token no longer valid, please sign in again', 'INVALID_TOKEN'));
   }

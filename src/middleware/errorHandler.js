@@ -25,9 +25,18 @@ function translate(err) {
         return ApiError.notFound('Record');
       case 'P2003':
         return ApiError.badRequest('Referenced record does not exist', { field: err.meta?.field_name });
+      case 'P2004':
+        return new ApiError(400, 'CHECK_CONSTRAINT', 'The data violates a database rule', { constraint: err.meta?.database_error });
+      case 'P2010':
+        if (err.meta?.code === '23514') return new ApiError(400, 'CHECK_CONSTRAINT', 'The data violates a database rule');
+        return new ApiError(500, 'DATABASE_ERROR', 'A database error occurred');
       default:
         return new ApiError(500, 'DATABASE_ERROR', 'A database error occurred');
     }
+  }
+  if (err instanceof Prisma.PrismaClientUnknownRequestError && /violates check constraint "([^"]+)"/.test(err.message)) {
+    const constraint = err.message.match(/violates check constraint "([^"]+)"/)[1];
+    return new ApiError(400, 'CHECK_CONSTRAINT', `The data violates database rule ${constraint}`, { constraint });
   }
   if (err instanceof Prisma.PrismaClientValidationError) {
     return ApiError.badRequest('Invalid data supplied');

@@ -11,13 +11,18 @@ function send(res, result, format, name) {
   return res.json({ data: result });
 }
 
+const report = (fn, name) => async (req, res) => send(res, await fn(req.user, req.valid.query), req.valid.query.format, name);
+
 module.exports = {
   my: async (req, res) => res.json({ data: await s.myDashboard(req.user) }),
   team: async (req, res) => res.json({ data: await s.teamDashboard(req.user, req.valid.query) }),
   management: async (req, res) => res.json({ data: await s.managementDashboard(req.user) }),
-  tasks: async (req, res) => send(res, await s.taskReport(req.user, req.valid.query), req.valid.query.format, 'task-report'),
-  dependencies: async (req, res) =>
-    send(res, await s.dependencyReport(req.user, req.valid.query), req.valid.query.format, 'dependency-report'),
-  submissions: async (req, res) =>
-    send(res, await s.submissionReport(req.user, req.valid.query), req.valid.query.format, 'submission-report'),
+  tasks: report(s.taskReport, 'task-report'),
+  dependencies: report(s.dependencyReport, 'dependency-report'),
+  submissions: report(s.submissionReport, 'submission-report'),
+  dailyUpdates: report(s.dailyUpdates, 'daily-updates'),
+  employeeSummary: report(s.employeeSummary, 'employee-summary'),
+  taskHistory: report(s.taskHistory, 'task-history'),
+  clientSummary: report(s.clientSummary, 'client-summary'),
+  projectProgress: report(s.projectProgress, 'project-progress'),
 };

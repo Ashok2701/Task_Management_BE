@@ -1,51 +1,50 @@
 'use strict';
 
+const net = require('net');
+const { Prisma } = require('@prisma/client');
 const prisma = require('../config/prisma');
 const logger = require('../config/logger');
 
-const REDACT = new Set(['passwordHash', 'password', 'token', 'tokenHash', 'accessToken', 'refreshToken']);
+const REDACT = new Set(['password', 'password_hash', 'token', 'token_hash', 'accessToken', 'refreshToken']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function redact(obj) {
-  if (obj == null || typeof obj !== 'object') return obj;
-  if (Array.isArray(obj)) return obj.map(redact);
+  if (obj == null || typeof obj !== 'object') return typeof obj === 'bigint' ? obj.toString() : obj;
   if (obj instanceof Date) return obj.toISOString();
+  if (Array.isArray(obj)) return obj.map(redact);
+  if (Prisma.Decimal.isDecimal(obj)) return Number(obj);
   const out = {};
   for (const [k, v] of Object.entries(obj)) {
-    if (REDACT.has(k)) out[k] = '[REDACTED]';
-    else if (typeof v === 'bigint') out[k] = v.toString();
-    else if (v && typeof v === 'object' && typeof v.toFixed === 'function' && v.constructor?.name === 'Decimal')
-      out[k] = v.toString();
-    else out[k] = v && typeof v === 'object' ? redact(v) : v;
+    if (v === undefined) continue; // JSON columns reject undefined
+    out[k] = REDACT.has(k) ? '[REDACTED]' : redact(v);
   }
   return out;
 }
 
 /**
- * Write an audit entry. Never throws – auditing must not break the request,
- * but failures are logged loudly.
- *
- * @param {object} ctx   { actorId, ip, userAgent, requestId } – usually req.auditCtx
- * @param {object} entry { action, entityType, entityId, before, after }
- * @param {object} [tx]  optional prisma transaction client
+ * Append a row to tema_nexus.audit_logs. Never throws outside a transaction
+ * (auditing must not break the request); inside one it lets the caller roll back.
+ * entity_id is a uuid column – non-uuid identifiers are kept in new_values.entity_key.
  */
-async function record(ctx, entry, tx = prisma) {
+async function record(ctx, { action, entityType, entityId, before, after }, tx = prisma) {
+  const isUuid = entityId && UUID.test(String(entityId));
+  const newValues = after !== undefined || (entityId && !isUuid) ? { ...(redact(after) || {}), ...(entityId && !isUuid ? { entity_key: String(entityId) } : {}) } : undefined;
   try {
-    await tx.auditLog.create({
+    await tx.audit_logs.create({
       data: {
-        actorId: ctx?.actorId || null,
-        ip: ctx?.ip || null,
-        userAgent: ctx?.userAgent ? String(ctx.userAgent).slice(0, 500) : null,
-        requestId: ctx?.requestId || null,
-        action: entry.action,
-        entityType: entry.entityType,
-        entityId: entry.entityId ? String(entry.entityId) : null,
-        before: entry.before ? redact(entry.before) : undefined,
-        after: entry.after ? redact(entry.after) : undefined,
+        actor_employee_id: ctx?.actorId || null,
+        action,
+        entity_type: entityType,
+        entity_id: isUuid ? String(entityId) : null,
+        old_values: before !== undefined ? redact(before) : undefined,
+        new_values: newValues,
+        ip_address: ctx?.ip && net.isIP(String(ctx.ip).replace(/^::ffff:/, '')) ? String(ctx.ip).replace(/^::ffff:/, '') : null,
+        user_agent: ctx?.userAgent ? String(ctx.userAgent).slice(0, 500) : null,
       },
     });
   } catch (err) {
-    if (tx !== prisma) throw err; // inside a transaction, let the caller roll back
-    logger.error('Failed to write audit log', { err: err.message, action: entry.action });
+    if (tx !== prisma) throw err;
+    logger.error('Failed to write audit log', { err: err.message, action });
   }
 }
 

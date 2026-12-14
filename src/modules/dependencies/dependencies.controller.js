@@ -11,5 +11,5 @@ module.exports = {
   update: async (req, res) => res.json({ data: await s.update(req.user, req.valid.params.id, req.body, req.auditCtx) }),
   changeStatus: async (req, res) =>
     res.json({ data: await s.changeStatus(req.user, req.valid.params.id, req.body, req.auditCtx) }),
-  accept: async (req, res) => res.json({ data: await s.accept(req.user, req.valid.params.id, req.auditCtx) }),
+  accept: async (req, res) => res.json({ data: await s.accept(req.user, req.valid.params.id, req.body, req.auditCtx) }),
 };

@@ -5,14 +5,17 @@ const s = require('./users.service');
 module.exports = {
   list: async (req, res) => res.json(await s.list(req.user, req.valid.query)),
   get: async (req, res) => res.json({ data: await s.get(req.user, req.valid.params.id) }),
-  create: async (req, res) => res.status(201).json({ data: await s.create(req.body, req.auditCtx) }),
+  create: async (req, res) => res.status(201).json({ data: await s.create(req.user, req.body, req.auditCtx) }),
   update: async (req, res) => res.json({ data: await s.update(req.user, req.valid.params.id, req.body, req.auditCtx) }),
-  deactivate: async (req, res) =>
-    res.json({ data: await s.setStatus(req.user, req.valid.params.id, 'INACTIVE', req.auditCtx) }),
-  activate: async (req, res) =>
-    res.json({ data: await s.setStatus(req.user, req.valid.params.id, 'ACTIVE', req.auditCtx) }),
-  resetPassword: async (req, res) => {
-    await s.resetPassword(req.valid.params.id, req.body.newPassword, req.auditCtx);
+  setRoles: async (req, res) =>
+    res.json({ data: await s.setRoles(req.user, req.valid.params.id, req.body.role_ids, req.auditCtx) }),
+  setPassword: async (req, res) => {
+    await s.setPassword(req.user, req.valid.params.id, req.body.newPassword, req.auditCtx);
     res.status(204).end();
   },
+  remove: async (req, res) => {
+    await s.remove(req.user, req.valid.params.id, req.auditCtx);
+    res.status(204).end();
+  },
+  listRoles: async (req, res) => res.json({ data: await s.listRoles() }),
 };

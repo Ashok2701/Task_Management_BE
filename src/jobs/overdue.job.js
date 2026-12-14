@@ -2,66 +2,86 @@
 
 /**
  * Overdue reminders: notifies the assignee, creator and Team Lead for tasks past
- * their due date, and the assignee + requester for overdue dependencies.
- * Re-notifies at most once per OVERDUE_RENOTIFY_HOURS per task.
+ * their due date, and the allocated employee + requester + lead for overdue dependencies.
+ * tema_nexus has no "last notified" column, so earlier overdue notifications are the
+ * marker: each item is re-notified at most once per OVERDUE_RENOTIFY_HOURS.
  */
 const prisma = require('../config/prisma');
 const config = require('../config');
 const notifications = require('../services/notifications/notification.service');
 
+const OVERDUE_TITLE = 'is overdue';
+
+async function recentlyNotified(entityType, entityId, cutoff) {
+  const n = await prisma.notifications.findFirst({
+    where: { related_entity_type: entityType, related_entity_id: entityId, title: { endsWith: OVERDUE_TITLE }, created_at: { gt: cutoff } },
+    select: { notification_id: true },
+  });
+  return !!n;
+}
+
 async function runOverdueCheck(now = new Date()) {
   const cutoff = new Date(now.getTime() - config.jobs.overdueRenotifyHours * 3600 * 1000);
-  const overdue = await prisma.task.findMany({
-    where: {
-      deletedAt: null,
-      dueDate: { lt: now },
-      status: { notIn: ['COMPLETED', 'CANCELLED'] },
-      OR: [{ lastOverdueNotifiedAt: null }, { lastOverdueNotifiedAt: { lt: cutoff } }],
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+  const overdue = await prisma.tasks.findMany({
+    where: { deleted_at: null, due_date: { lt: today }, status: { notIn: ['Completed', 'Cancelled'] } },
+    select: {
+      task_id: true,
+      task_number: true,
+      task_title: true,
+      due_date: true,
+      assigned_to: true,
+      created_by: true,
+      team: { select: { team_lead_employee_id: true } },
     },
-    select: { id: true, taskCode: true, title: true, dueDate: true, assignedToId: true, createdById: true, team: { select: { leadId: true } } },
-    take: 500,
+    orderBy: { due_date: 'asc' },
+    take: 1000,
   });
+  let taskCount = 0;
   for (const t of overdue) {
-    await prisma.$transaction(async (tx) => {
-      await notifications.notify(
-        {
-          userIds: [t.assignedToId, t.createdById, t.team?.leadId],
-          type: 'TASK_OVERDUE',
-          title: `${t.taskCode} is overdue`,
-          body: `"${t.title}" was due ${t.dueDate.toISOString().slice(0, 10)}`,
-          entityType: 'TASK',
-          entityId: t.id,
-        },
-        tx
-      );
-      await tx.task.update({ where: { id: t.id }, data: { lastOverdueNotifiedAt: now } });
+    if (await recentlyNotified('task', t.task_id, cutoff)) continue;
+    taskCount += 1;
+    await notifications.notify({
+      userIds: [t.assigned_to, t.created_by, t.team?.team_lead_employee_id],
+      event: notifications.EVENTS.TASK_OVERDUE,
+      title: `${t.task_number} ${OVERDUE_TITLE}`,
+      message: `"${t.task_title}" was due ${t.due_date.toISOString().slice(0, 10)}`,
+      entityType: 'task',
+      entityId: t.task_id,
     });
   }
 
-  // Overdue dependencies – notified once per day using notification history as the marker
-  const deps = await prisma.taskDependency.findMany({
-    where: { dueDate: { lt: now }, status: { in: ['ASSIGNED', 'ACKNOWLEDGED', 'IN_PROGRESS', 'BLOCKED'] }, task: { deletedAt: null } },
-    select: { id: true, code: true, assigneeId: true, requestedById: true, dueDate: true, team: { select: { leadId: true } } },
-    take: 500,
+  const deps = await prisma.task_dependencies.findMany({
+    where: {
+      due_date: { lt: today },
+      status: { in: ['Assigned', 'Acknowledged', 'In_Progress', 'Blocked'] },
+      main_task: { deleted_at: null },
+    },
+    select: {
+      dependency_id: true,
+      allocated_employee_id: true,
+      assigned_by: true,
+      due_date: true,
+      main_task: { select: { task_number: true } },
+      dependency_team: { select: { team_name: true, team_lead_employee_id: true } },
+    },
+    take: 1000,
   });
   let depCount = 0;
   for (const d of deps) {
-    const recent = await prisma.notification.findFirst({
-      where: { entityType: 'DEPENDENCY', entityId: d.id, type: 'TASK_OVERDUE', createdAt: { gt: cutoff } },
-      select: { id: true },
-    });
-    if (recent) continue;
+    if (await recentlyNotified('task_dependency', d.dependency_id, cutoff)) continue;
     depCount += 1;
     await notifications.notify({
-      userIds: [d.assigneeId, d.requestedById, d.team?.leadId],
-      type: 'TASK_OVERDUE',
-      title: `Dependency ${d.code} is overdue`,
-      body: `Due ${d.dueDate.toISOString().slice(0, 10)}`,
-      entityType: 'DEPENDENCY',
-      entityId: d.id,
+      userIds: [d.allocated_employee_id, d.assigned_by, d.dependency_team?.team_lead_employee_id],
+      event: notifications.EVENTS.TASK_OVERDUE,
+      title: `Dependency for ${d.main_task.task_number} (${d.dependency_team.team_name}) ${OVERDUE_TITLE}`,
+      message: `Due ${d.due_date.toISOString().slice(0, 10)}`,
+      entityType: 'task_dependency',
+      entityId: d.dependency_id,
     });
   }
-  return { tasks: overdue.length, dependencies: depCount };
+  return { tasks: taskCount, dependencies: depCount };
 }
 
 module.exports = { runOverdueCheck };

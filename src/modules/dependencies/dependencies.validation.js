@@ -2,48 +2,51 @@
 
 const { z, id, idParam } = require('../../middleware/validate');
 const { paginationQuery } = require('../../utils/pagination');
-
-const status = z.enum(['ASSIGNED', 'ACKNOWLEDGED', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED', 'CANCELLED']);
+const { zEnum, zEnumList } = require('../../utils/enums');
 
 module.exports = {
-  status,
   create: {
     params: idParam,
-    body: z.object({
-      assigneeId: id,
-      teamId: id.optional(),
-      description: z.string().trim().min(3).max(10000),
-      dueDate: z.coerce.date().optional().nullable(),
-    }),
+    body: z
+      .object({
+        dependency_team_id: id.optional(),
+        allocated_employee_id: id.optional(),
+        dependency_description: z.string().trim().min(3).max(10000),
+        due_date: z.coerce.date().optional().nullable(),
+      })
+      .refine((v) => v.dependency_team_id || v.allocated_employee_id, {
+        message: 'Give dependency_team_id, allocated_employee_id or both',
+        path: ['dependency_team_id'],
+      }),
   },
   byId: { params: idParam },
+  accept: { params: idParam, body: z.object({ allocated_employee_id: id.optional() }).optional().default({}) },
   update: {
     params: idParam,
     body: z
       .object({
-        assigneeId: id.optional(),
-        description: z.string().trim().min(3).max(10000).optional(),
-        dueDate: z.coerce.date().optional().nullable(),
+        allocated_employee_id: id.optional(),
+        dependency_team_id: id.optional(),
+        dependency_description: z.string().trim().min(3).max(10000).optional(),
+        due_date: z.coerce.date().optional().nullable(),
       })
       .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
   },
   changeStatus: {
     params: idParam,
     body: z
-      .object({ status, note: z.string().trim().max(5000).optional() })
-      .refine((v) => v.status !== 'BLOCKED' || !!v.note, { message: 'A note is required when blocking', path: ['note'] }),
+      .object({ status: zEnum('dependency_status'), note: z.string().trim().max(5000).optional() })
+      .refine((v) => v.status !== 'Blocked' || !!v.note, { message: 'A note is required when blocking', path: ['note'] }),
   },
   list: {
     query: z.object({
       ...paginationQuery,
       scope: z.enum(['assigned', 'team', 'requested', 'all']).default('assigned'),
-      status: z
-        .string()
-        .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean))
-        .pipe(z.array(status).min(1))
-        .optional(),
-      teamId: id.optional(),
+      status: zEnumList('dependency_status').optional(),
+      team_id: id.optional(),
       open: z.enum(['true', 'false']).optional(),
+      overdue: z.enum(['true', 'false']).optional(),
+      awaiting_allocation: z.enum(['true', 'false']).optional(),
     }),
   },
 };

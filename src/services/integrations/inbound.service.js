@@ -2,135 +2,153 @@
 
 /**
  * Intake pipeline shared by WhatsApp and email:
- *  1. receive → 2. store source/sender/timestamp/reference (idempotent)
- *  3. score whether it is a task → 4. extract fields → 5. duplicate check
- *  6. create a TaskDraft (status PENDING_REVIEW) → reviewers notified
- *  7./8. confirmation happens in modules/intake (never automatic)
+ *  1. receive → 2. store raw event (integration_events, idempotent) + message row
+ *     (incoming_emails / incoming_whatsapp_messages) with sender, recipient, timestamp, reference
+ *  3. score whether it is a task (not every message is) → 4. extract fields
+ *  5. duplicate check against open tasks → 6. save a draft (draft_payload, status Draft Created)
+ *     and notify reviewers
+ *  7./8. confirmation is always manual (modules/intake)
  */
 const prisma = require('../../config/prisma');
 const audit = require('../audit.service');
 const logger = require('../../config/logger');
+const settings = require('../settings.service');
 const notifications = require('../notifications/notification.service');
 const extraction = require('./extraction.service');
 const tasks = require('../../modules/tasks/tasks.service');
+const { ALIASES } = require('../../config/roles');
+const { source: src, shape } = require('./sources');
 
-const SYSTEM_ACTOR = { id: 'system', role: 'ADMIN', managedTeamIds: [] }; // used only for duplicate search
+// used only for duplicate search: sees all tasks, result is filtered per reviewer at read time
+const SYSTEM_ACTOR = { id: '00000000-0000-0000-0000-000000000000', role: 'SUPER_ADMIN', managedTeamIds: [] };
+const ACTIVE_STATUSES = ['Draft_Created', 'Awaiting_Confirmation', 'Pending_Review', 'Confirmed', 'Linked'];
 
-async function threshold() {
-  const s = await prisma.systemSetting.findUnique({ where: { key: 'intake.taskScoreThreshold' } });
-  return typeof s?.value === 'number' ? s.value : 0.35;
+async function duplicateRefs(draft) {
+  const c = await tasks.findDuplicateCandidates(SYSTEM_ACTOR, draft);
+  return c.map(({ task_id, task_number, score }) => ({ task_id, task_number, score }));
 }
 
-/** Duplicate candidates are stored without titles; reviewers get a visibility-filtered view at read time. */
-async function duplicateRefs(data) {
-  const c = await tasks.findDuplicateCandidates(SYSTEM_ACTOR, data);
-  return c.map(({ taskId, taskCode, score }) => ({ taskId, taskCode, score }));
-}
-
+/** Team lead of the matched team, otherwise every Admin/PMO. */
 async function reviewersFor(teamLeadId) {
   if (teamLeadId) return [teamLeadId];
-  const pmo = await prisma.user.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true } });
-  return pmo.map((u) => u.id);
+  const rows = await prisma.employees.findMany({
+    where: { account_status: 'Active', deleted_at: null, employee_roles: { some: { role: { role_name: { in: adminRoleNames() } } } } },
+    select: { employee_id: true, employee_roles: { select: { role: { select: { role_name: true } } } } },
+  });
+  return rows.map((r) => r.employee_id);
 }
 
-/** Builds a draft from a stored message (used automatically and by manual "create draft"). */
-async function createDraftTx(tx, message, analysis, { reviewerNote } = {}) {
-  const dupes = await duplicateRefs({ title: analysis.title, description: analysis.description, clientId: analysis.clientId });
-  const draft = await tx.taskDraft.create({
-    data: {
-      inboundMessageId: message.id,
-      title: analysis.title,
-      description: analysis.description,
-      clientId: analysis.clientId,
-      teamId: analysis.teamId,
-      priority: analysis.priority,
-      dueDate: analysis.dueDate,
-      suggestedAssigneeId: analysis.teamLeadId || null,
-      extracted: analysis.fields,
-      duplicateCandidates: dupes,
-      reviewNote: reviewerNote,
-    },
-  });
-  await tx.inboundMessage.update({ where: { id: message.id }, data: { status: 'DRAFTED' } });
+// role_name values are free text; match the common Admin/PMO spellings
+function adminRoleNames() {
+  return ['Admin', 'ADMIN', 'admin', 'PMO', 'Admin/PMO', 'Admin / PMO', 'Administrator', 'Super Admin', 'System Admin', ...ALIASES.ADMIN, ...ALIASES.SUPER_ADMIN];
+}
+
+async function buildDraft(message, analysis, extra = {}) {
+  const draft = {
+    task_title: analysis.task_title,
+    task_description: analysis.task_description,
+    task_category: analysis.task_category,
+    client_id: analysis.client_id,
+    team_id: analysis.team_id,
+    priority: analysis.priority,
+    due_date: analysis.due_date,
+    suggested_assignee_id: analysis.team_lead_id || null,
+    sender_name: message.sender_name || null,
+    confidence: { task_score: analysis.score, ...analysis.fields },
+    ...extra,
+  };
+  draft.duplicate_candidates = await duplicateRefs(draft);
+  return draft;
+}
+
+async function notifyReviewers(tx, key, row, draft) {
+  const s = src(key);
   await notifications.notify(
     {
-      userIds: await reviewersFor(analysis.teamLeadId),
-      type: 'DRAFT_PENDING_REVIEW',
-      title: `New ${message.source === 'WHATSAPP' ? 'WhatsApp' : 'email'} task draft to review`,
-      body: `${message.senderName || message.sender}: ${analysis.title}${dupes.length ? ` (possible duplicate of ${dupes[0].taskCode})` : ''}`,
-      entityType: 'TASK_DRAFT',
-      entityId: draft.id,
+      userIds: await reviewersFor(draft.suggested_assignee_id),
+      event: notifications.EVENTS.DRAFT_PENDING_REVIEW,
+      title: `New ${s.label} task draft to review`,
+      message: `${draft.sender_name || row.sender || 'Unknown sender'}: ${draft.task_title}${
+        draft.duplicate_candidates?.length ? ` (possible duplicate of ${draft.duplicate_candidates[0].task_number})` : ''
+      }`,
+      entityType: s.model,
+      entityId: row[s.idField],
     },
     tx
   );
-  return draft;
 }
 
 /**
  * Ingest one normalised message.
- * @param {{source, externalId, sender, senderName?, subject?, body, receivedAt, raw?}} m
+ * @param {{source:'email'|'whatsapp', externalId, sender, senderName?, recipient?, subject?, body, receivedAt, raw?}} m
  * @returns {{message, draft?, duplicateDelivery?: boolean}}
  */
-async function ingest(m) {
-  const existing = await prisma.inboundMessage.findUnique({
-    where: { source_externalId: { source: m.source, externalId: m.externalId } },
-  });
-  if (existing) return { message: existing, duplicateDelivery: true }; // webhook retries are idempotent
+async function ingest(m, { actorId = null, forceDraft = false } = {}) {
+  const key = String(m.source).toLowerCase();
+  const s = src(key);
+  const model = prisma[s.model];
 
-  const analysis = await extraction.analyse(m);
-  const likely = analysis.score >= (await threshold());
+  const existing = await model.findUnique({ where: { external_message_id: m.externalId } });
+  if (existing) return { message: shape(key, existing), duplicateDelivery: true }; // webhook retries are idempotent
 
-  // Same sender re-sending the same text within 24h → keep the message, don't create a second draft
-  const repeat = await prisma.inboundMessage.findFirst({
+  const analysis = await extraction.analyse({ ...m, source: key });
+  const threshold = await settings.get('intake.taskScoreThreshold');
+  const likely = forceDraft || analysis.score >= threshold;
+
+  // Same sender re-sending the same text within 24h → keep it, mark as Duplicate of the first one
+  const repeat = await model.findFirst({
     where: {
-      source: m.source,
       sender: m.sender,
-      body: m.body,
-      receivedAt: { gte: new Date(m.receivedAt.getTime() - 86400000) },
-      status: { in: ['DRAFTED', 'CONVERTED'] },
+      message_content: m.body,
+      received_at: { gte: new Date(m.receivedAt.getTime() - 86400000) },
+      processing_status: { in: ACTIVE_STATUSES },
     },
-    select: { id: true },
+    select: { [s.idField]: true },
   });
+
+  const draft = likely && !repeat ? await buildDraft({ sender_name: m.senderName }, analysis) : null;
+  const status = repeat ? 'Duplicate' : draft ? 'Draft_Created' : 'Received';
 
   const result = await prisma.$transaction(async (tx) => {
-    const message = await tx.inboundMessage.create({
+    await tx.integration_events.create({
       data: {
-        source: m.source,
-        externalId: m.externalId,
-        sender: m.sender,
-        senderName: m.senderName,
-        subject: m.subject,
-        body: m.body.slice(0, 20000),
-        receivedAt: m.receivedAt,
-        raw: m.raw,
-        isTaskLikely: likely,
-        taskScore: analysis.score,
-        status: repeat ? 'IGNORED' : 'RECEIVED',
+        source_type: s.work,
+        external_event_id: m.externalId,
+        event_type: 'message.received',
+        payload: { ...(m.raw || {}), sender: m.sender, received_at: m.receivedAt.toISOString(), task_score: analysis.score },
+        processing_status: status,
+        processed_at: new Date(),
       },
     });
-    let draft;
-    if (likely && !repeat) draft = await createDraftTx(tx, message, analysis);
-    return { message, draft, repeatOf: repeat?.id };
+    const row = await tx[s.model].create({
+      data: {
+        external_message_id: m.externalId,
+        sender: m.sender?.slice(0, 500) ?? null,
+        recipient: m.recipient?.slice(0, 500) ?? null,
+        ...(s.hasSubject ? { subject: m.subject ?? null } : {}),
+        message_content: m.body.slice(0, 100000),
+        received_at: m.receivedAt,
+        client_id: analysis.client_id,
+        processing_status: status,
+        duplicate_of: repeat ? repeat[s.idField] : null,
+        draft_payload: draft ?? { sender_name: m.senderName || null, confidence: { task_score: analysis.score } },
+      },
+    });
+    if (draft) await notifyReviewers(tx, key, row, draft);
+    return { message: shape(key, row), draft };
   });
 
   await audit.record(
-    { actorId: null },
+    { actorId },
     {
       action: 'INBOUND_MESSAGE_RECEIVED',
-      entityType: 'INBOUND_MESSAGE',
-      entityId: result.message.id,
-      after: {
-        source: m.source,
-        sender: m.sender,
-        externalId: m.externalId,
-        taskScore: analysis.score,
-        draftId: result.draft?.id,
-        repeatOf: result.repeatOf,
-      },
+      entityType: s.model,
+      entityId: result.message.message_id,
+      after: { source: key, sender: m.sender, external_message_id: m.externalId, task_score: analysis.score, status },
     }
   );
-  logger.info('Inbound message ingested', { id: result.message.id, source: m.source, drafted: !!result.draft });
+  logger.info('Inbound message ingested', { id: result.message.message_id, source: key, status });
   return result;
 }
 
-module.exports = { ingest, createDraftTx, duplicateRefs, SYSTEM_ACTOR };
+module.exports = { ingest, buildDraft, notifyReviewers, duplicateRefs, SYSTEM_ACTOR };

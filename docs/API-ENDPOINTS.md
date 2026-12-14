@@ -11,28 +11,31 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | POST | `/auth/login` | Sign in with email & password | Public* |  |
 | POST | `/auth/refresh` | Rotate refresh token | Public* |  |
 | POST | `/auth/logout` | Revoke a refresh token (or all sessions when omitted) | Bearer |  |
-| GET | `/auth/me` | Current user profile, team, and permissions | Bearer |  |
+| GET | `/auth/me` | Current employee, role, managed teams, permissions and modules | Bearer |  |
+| GET | `/me/modules` | Modules the frontend should load for this employee: path, scope (own/team/department/organisation) and allowed actions | Bearer |  |
 | POST | `/auth/change-password` | Change own password (invalidates existing tokens) | Bearer |  |
+| GET | `/meta/enums` | Enum values with display labels ("In_Progress" → "In Progress") | Bearer |  |
 
 ## Directory
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/users` | Search employee directory | Bearer | user:read (all roles). Inactive users visible to Admin only. |
-| POST | `/users` | Create user | Bearer | user:create (Admin/PMO) |
-| GET | `/users/{id}` | Get user | Bearer |  |
-| PATCH | `/users/{id}` | Update user | Bearer | Admin: any field. Others: own name/phone only. Role changes: Admin only (audited). |
-| POST | `/users/{id}/deactivate` | Deactivate user (revokes sessions) | Bearer | user:deactivate (Admin) |
-| POST | `/users/{id}/activate` | Re-activate user | Bearer | user:deactivate (Admin) |
-| POST | `/users/{id}/reset-password` | Admin password reset | Bearer | user:update (Admin) |
+| GET | `/employees` | Search employee directory | Bearer | user:read (all roles). Inactive employees visible to Admin only. |
+| POST | `/employees` | Create employee (optionally with login + roles) | Bearer | user:create (Admin/PMO) |
+| GET | `/employees/{id}` | Get employee | Bearer |  |
+| PATCH | `/employees/{id}` | Update employee | Bearer | Admin: any field. Others: own employee_name only. |
+| DELETE | `/employees/{id}` | Soft-delete employee (sets deleted_at, revokes sessions) | Bearer | user:deactivate (Admin) |
+| PUT | `/employees/{id}/roles` | Replace employee roles (tema_nexus.roles ids) | Bearer | user:change_role (Admin, audited) |
+| POST | `/employees/{id}/password` | Set / reset an employee login password | Bearer | user:update (Admin) |
+| GET | `/roles` | Roles with the API role each maps to | Bearer |  |
 | GET | `/teams` | List teams | Bearer |  |
 | POST | `/teams` | Create team | Bearer | org:manage (Admin) |
 | GET | `/teams/{id}` | Team with lead and members | Bearer |  |
 | PATCH | `/teams/{id}` | Update team / set Team Lead | Bearer | org:manage (Admin) |
-| POST | `/teams/{id}/members` | Move users into team | Bearer | org:manage (Admin) |
-| GET | `/departments` | List departments | Bearer |  |
+| POST | `/teams/{id}/members` | Move employees into team | Bearer | org:manage (Admin) |
+| GET | `/departments` | List departments with teams | Bearer |  |
 | POST | `/departments` | Create department | Bearer | org:manage (Admin) |
-| PATCH | `/departments/{id}` | Update department / set head | Bearer | org:manage (Admin) |
+| PATCH | `/departments/{id}` | Update department | Bearer | org:manage (Admin) |
 
 ## Clients
 
@@ -42,6 +45,7 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | POST | `/clients` | Create client | Bearer | client:write (Department Head+) |
 | GET | `/clients/{id}` | Get client with projects | Bearer |  |
 | PATCH | `/clients/{id}` | Update client | Bearer | client:write (Department Head+) |
+| DELETE | `/clients/{id}` | Soft-delete client | Bearer | client:write (Department Head+) |
 
 ## Projects
 
@@ -49,35 +53,30 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 |---|---|---|---|---|
 | GET | `/projects` | List projects | Bearer |  |
 | POST | `/projects` | Create project | Bearer | project:write (Department Head+) |
-| GET | `/projects/{id}` | Get project with task summary | Bearer |  |
-| PATCH | `/projects/{id}` | Update project | Bearer | project:write or project owner (owner cannot change ownership) |
+| GET | `/projects/{id}` | Project with milestones and task summary | Bearer |  |
+| PATCH | `/projects/{id}` | Update project | Bearer | project:write or the project manager (who cannot change client/manager) |
+| DELETE | `/projects/{id}` | Soft-delete project | Bearer | project:write |
+| POST | `/projects/{id}/milestones` | Add milestone | Bearer |  |
+| PATCH | `/projects/{id}/milestones/{milestoneId}` | Update milestone | Bearer |  |
+| DELETE | `/projects/{id}/milestones/{milestoneId}` | Delete milestone | Bearer |  |
 
 ## Tasks
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/tasks` | List / filter tasks (row-level scoped) | Bearer |  |
-| POST | `/tasks` | Create main task (duplicate-protected) | Bearer |  |
-| POST | `/tasks/check-duplicates` | Preview duplicate candidates without creating | Bearer |  |
-| GET | `/tasks/{id}` | Task detail (assignments, dependencies, blockers, attachments, recent updates, permissions) | Bearer |  |
-| PATCH | `/tasks/{id}` | Edit task fields (tracked in activity history) | Bearer | Creator, assignee, Team Lead/Dept Head of task team, Management, Admin |
+| GET | `/tasks` | List / search tasks visible to you | Bearer |  |
+| POST | `/tasks` | Create a main task | Bearer |  |
+| POST | `/tasks/check-duplicates` | Preview duplicate candidates | Bearer |  |
+| GET | `/tasks/{id}` | Task detail (assignments, dependencies, open issues, attachments, recent updates, permissions) | Bearer |  |
+| PATCH | `/tasks/{id}` | Update task fields (audited) | Bearer |  |
 | DELETE | `/tasks/{id}` | Soft-delete task | Bearer | task:delete (Department Head+) |
-| POST | `/tasks/{id}/status` | Change status / close / reopen | Bearer |  |
-| GET | `/tasks/{id}/history` | Full timeline: system activity + updates | Bearer |  |
-
-## Task updates
-
-| Method | Path | Description | Auth | Authorization rule |
-|---|---|---|---|---|
-| GET | `/tasks/{id}/updates` | List updates on a task | Bearer |  |
-| POST | `/tasks/{id}/updates` | Add comment / progress / note | Bearer |  |
-
-## Assignments
-
-| Method | Path | Description | Auth | Authorization rule |
-|---|---|---|---|---|
+| POST | `/tasks/{id}/status` | Change status / verify & close / reopen | Bearer |  |
+| GET | `/tasks/{id}/status-history` | Status history (task_status_history) | Bearer |  |
+| GET | `/tasks/{id}/history` | Full timeline: status changes, updates, audited edits | Bearer |  |
+| GET | `/tasks/{id}/updates` | Task updates | Bearer |  |
+| POST | `/tasks/{id}/updates` | Add an update (optionally progress % and hours) | Bearer |  |
 | GET | `/tasks/{id}/assignments` | Assignment history | Bearer |  |
-| POST | `/tasks/{id}/assign` | Assign / reassign (OWNER replaces current owner) | Bearer | Task creator, Team Lead/Dept Head of task team, Management, Admin |
+| POST | `/tasks/{id}/assign` | Assign owner (primary) or add contributor | Bearer | Team Lead of the task team, creator, or Management/Admin |
 | DELETE | `/tasks/{id}/assignments/{assignmentId}` | End an assignment | Bearer |  |
 
 ## Dependencies
@@ -85,119 +84,119 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
 | GET | `/tasks/{id}/dependencies` | Dependencies of a task | Bearer |  |
-| POST | `/tasks/{id}/dependencies` | Allocate a cross-team dependency | Bearer |  |
-| GET | `/dependencies` | Dependency lists | Bearer |  |
+| POST | `/tasks/{id}/dependencies` | Raise a cross-team dependency | Bearer |  |
+| GET | `/dependencies` | Dependencies: assigned to me / my team / requested by me / all visible | Bearer |  |
 | GET | `/dependencies/{id}` | Get dependency | Bearer |  |
-| PATCH | `/dependencies/{id}` | Edit / reassign dependency | Bearer | Requester/task owner, or Team Lead of the dependency team (same-team reassignment) |
-| POST | `/dependencies/{id}/status` | Move dependency through its workflow | Bearer |  |
-| POST | `/dependencies/{id}/accept` | Team Lead acceptance (only when configured) | Bearer |  |
+| PATCH | `/dependencies/{id}` | Edit / reallocate / move team | Bearer |  |
+| POST | `/dependencies/{id}/status` | Move through Assigned → Acknowledged → In Progress → Blocked → Completed / Cancelled | Bearer |  |
+| POST | `/dependencies/{id}/accept` | Team Lead accepts by allocating an employee | Bearer |  |
 
-## Blockers
+## Issues
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/tasks/{id}/blockers` | Blockers on a task | Bearer |  |
-| POST | `/tasks/{id}/blockers` | Raise a blocker (task → BLOCKED) | Bearer |  |
-| GET | `/blockers` | Issues & blockers across visible tasks | Bearer |  |
-| POST | `/blockers/{id}/resolve` | Resolve blocker | Bearer |  |
+| GET | `/issues` | Issues & blockers | Bearer |  |
+| POST | `/issues` | Raise an issue (ISS- number) | Bearer |  |
+| GET | `/issues/{id}` | Issue with updates | Bearer |  |
+| PATCH | `/issues/{id}` | Update issue | Bearer |  |
+| POST | `/issues/{id}/status` | Change issue status (resolving lifts its task block) | Bearer |  |
+| POST | `/issues/{id}/updates` | Comment on an issue | Bearer |  |
+| GET | `/tasks/{id}/issues` | Issues on a task | Bearer |  |
+| POST | `/tasks/{id}/issues` | Raise an issue on a task (block_task=true flags the task blocked) | Bearer |  |
 
 ## Daily submissions
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
+| POST | `/submissions` | Submit (or replace) the daily work submission | Bearer |  |
 | GET | `/submissions` | List submissions (own; Team Leads: their teams) | Bearer |  |
-| POST | `/submissions` | Create or replace submission for a work date | Bearer |  |
-| GET | `/submissions/missing` | Team members without a submission for a date | Bearer | submission:review (Team Lead+) |
+| GET | `/submissions/missing` | Employees without a submission for a date | Bearer | submission:review (Team Lead+) |
 | GET | `/submissions/{id}` | Get submission | Bearer |  |
-| POST | `/submissions/{id}/review` | Review / return a submission | Bearer | submission:review for the member’s team |
 
 ## Meetings
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/meetings` | List calls & meetings | Bearer |  |
-| POST | `/meetings` | Schedule a call / meeting (with optional action items) | Bearer |  |
+| GET | `/meetings` | List meetings | Bearer |  |
+| POST | `/meetings` | Create meeting (participants, minutes, action items) | Bearer |  |
 | GET | `/meetings/{id}` | Meeting detail | Bearer |  |
-| PATCH | `/meetings/{id}` | Update meeting / minutes / participants | Bearer | Organizer, Management, Admin |
-| POST | `/meetings/{id}/attendance` | Record attendance | Bearer |  |
+| PATCH | `/meetings/{id}` | Update meeting (organizer) | Bearer |  |
+| DELETE | `/meetings/{id}` | Delete meeting (organizer) | Bearer |  |
+| PUT | `/meetings/{id}/minutes` | Record minutes | Bearer |  |
+| POST | `/meetings/{id}/attendance` | Set attendance (organizer: anyone; others: self) | Bearer |  |
+| POST | `/meetings/{id}/action-items` | Add action item | Bearer |  |
+| GET | `/action-items/mine` | My action items | Bearer |  |
+| PATCH | `/action-items/{id}` | Update / complete action item | Bearer |  |
+| POST | `/action-items/{id}/convert-to-task` | Turn action item into a task (duplicate-checked) | Bearer |  |
 
-## Action items
+## Calls
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| POST | `/meetings/{id}/action-items` | Add action item | Bearer |  |
-| GET | `/action-items/mine` | My open action items | Bearer |  |
-| PATCH | `/action-items/{id}` | Update action item (owners: status only) | Bearer |  |
-| POST | `/action-items/{id}/convert-to-task` | Convert action item to a main task | Bearer |  |
+| GET | `/calls` | Call log | Bearer |  |
+| POST | `/calls` | Log a call | Bearer |  |
+| GET | `/calls/{id}` | Get call | Bearer |  |
+| PATCH | `/calls/{id}` | Update call | Bearer |  |
+| DELETE | `/calls/{id}` | Delete call | Bearer |  |
+| POST | `/calls/{id}/convert-to-task` | Turn a call into a task (source = Call) | Bearer |  |
 
 ## Notifications
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/notifications` | My notifications (meta.unread included) | Bearer |  |
-| GET | `/notifications/unread-count` | Unread badge count | Bearer |  |
-| POST | `/notifications/read` | Mark selected as read | Bearer |  |
+| GET | `/notifications` | My notifications (meta.unread) | Bearer |  |
+| GET | `/notifications/unread-count` | Unread count | Bearer |  |
+| POST | `/notifications/read` | Mark as read | Bearer |  |
 | POST | `/notifications/read-all` | Mark all as read | Bearer |  |
+| POST | `/notifications/archive` | Archive | Bearer |  |
+| GET | `/notifications/preferences` | Channel preferences per event | Bearer |  |
+| PUT | `/notifications/preferences/{eventKey}` | Set channel preference for an event | Bearer |  |
 
 ## Attachments
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| POST | `/attachments/{entityType}/{entityId}` | Upload files (multipart field "files", max 5) | Bearer |  |
-| GET | `/attachments/{entityType}/{entityId}` | List attachments (TASK includes everything rolled up to the task) | Bearer |  |
-| GET | `/attachments/{id}/download` | Download (always Content-Disposition: attachment; audited) | Bearer |  |
-| DELETE | `/attachments/{id}` | Soft-delete attachment | Bearer | Uploader, task editors, Management, Admin |
-
-## Dashboards
-
-| Method | Path | Description | Auth | Authorization rule |
-|---|---|---|---|---|
-| GET | `/dashboards/me` | Personal dashboard | Bearer |  |
-| GET | `/dashboards/team` | Team Lead / Department Head dashboard | Bearer | report:team for managed teams, or report:org |
-| GET | `/dashboards/management` | Organisation-wide consolidated view | Bearer | report:org (Management, Admin) |
+| POST | `/attachments/{entityType}/{entityId}` | Upload files to a task (or via its dependency / issue) | Bearer |  |
+| GET | `/attachments/{entityType}/{entityId}` | List task attachments | Bearer |  |
+| GET | `/attachments/{id}/download` | Download (always as attachment) | Bearer |  |
+| DELETE | `/attachments/{id}` | Delete attachment | Bearer |  |
 
 ## Reports
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/reports/tasks` | Task throughput report (json|csv) | Bearer |  |
-| GET | `/reports/dependencies` | Dependency SLA by providing team (json|csv) | Bearer |  |
-| GET | `/reports/submissions` | Daily submission hours (json|csv) | Bearer |  |
-
-## Audit
-
-| Method | Path | Description | Auth | Authorization rule |
-|---|---|---|---|---|
-| GET | `/audit-logs` | Query append-only audit log | Bearer | audit:read (Management, Admin) |
-
-## Settings
-
-| Method | Path | Description | Auth | Authorization rule |
-|---|---|---|---|---|
-| GET | `/settings` | Runtime settings | Bearer | settings:manage (Admin) |
-| PUT | `/settings/{key}` | Update a runtime setting | Bearer | settings:manage (Admin) |
+| GET | `/dashboards/me` | My dashboard | Bearer |  |
+| GET | `/dashboards/team` | Team dashboard (views + dependencies + missing submissions) | Bearer | report:team (own teams) / report:org |
+| GET | `/dashboards/management` | Management dashboard (vw_management_dashboard_summary and friends) | Bearer | report:org (Management/Admin) |
+| GET | `/reports/tasks` | Task report grouped by team/client/project/assignee/status/priority/category/source | Bearer |  |
+| GET | `/reports/dependencies` | Dependency report per receiving team | Bearer |  |
+| GET | `/reports/submissions` | Daily submission compliance | Bearer |  |
+| GET | `/reports/daily-updates` | Daily work updates (vw_daily_work_updates) | Bearer |  |
+| GET | `/reports/employee-summary` | Per-employee task summary (vw_employee_task_summary) | Bearer |  |
+| GET | `/reports/task-history` | Creation / closure / status history (vw_task_creation_closure_history) | Bearer |  |
+| GET | `/reports/client-summary` | Client task summary (vw_client_task_summary) | Bearer | report:org |
+| GET | `/reports/project-progress` | Project progress (vw_project_progress) | Bearer | report:org |
 
 ## Intake
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/intake/messages` | Inbound WhatsApp/email messages | Bearer | Intake reviewers (setting intake.reviewerRoles; default Team Lead+) |
-| POST | `/intake/messages` | Manually enter a message (e.g. forwarded chat) | Bearer |  |
-| GET | `/intake/messages/{id}` | Get message with drafts | Bearer |  |
-| POST | `/intake/messages/{id}/draft` | Create a draft from a message that was not auto-detected | Bearer |  |
-| POST | `/intake/messages/{id}/ignore` | Mark message as not a task | Bearer |  |
-| GET | `/intake/drafts` | Task drafts awaiting review | Bearer |  |
-| GET | `/intake/drafts/{id}` | Draft with original message and duplicate candidates | Bearer |  |
-| PATCH | `/intake/drafts/{id}` | Correct extracted fields | Bearer |  |
-| POST | `/intake/drafts/{id}/confirm` | Confirm & assign → creates the main task | Bearer |  |
-| POST | `/intake/drafts/{id}/merge` | Merge into an existing task as an update | Bearer |  |
-| POST | `/intake/drafts/{id}/reject` | Reject draft | Bearer |  |
+| GET | `/intake/messages` | WhatsApp / email messages awaiting review | Bearer |  |
+| POST | `/intake/messages` | Log a message manually | Bearer |  |
+| GET | `/intake/messages/{source}/{id}` | Message with draft and duplicate candidates | Bearer |  |
+| POST | `/intake/messages/{source}/{id}/draft` | Create a draft from a message | Bearer |  |
+| PATCH | `/intake/messages/{source}/{id}/draft` | Edit the draft | Bearer |  |
+| POST | `/intake/messages/{source}/{id}/confirm` | Confirm → create the main task (manual only) | Bearer |  |
+| POST | `/intake/messages/{source}/{id}/merge` | Merge into an existing task as an update | Bearer |  |
+| POST | `/intake/messages/{source}/{id}/ignore` | Ignore (not a task) | Bearer |  |
+| POST | `/integrations/whatsapp/webhook` | WhatsApp Business webhook (X-Hub-Signature-256) | Public* |  |
+| POST | `/integrations/email/inbound` | Inbound email webhook (HMAC X-Signature + X-Timestamp) | Public* |  |
 
-## Webhooks
+## Admin
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/integrations/whatsapp/webhook` | WhatsApp verification handshake | Public* |  |
-| POST | `/integrations/whatsapp/webhook` | WhatsApp Business Cloud API messages | Public* |  |
-| POST | `/integrations/email/inbound` | Business email inbound event | Public* |  |
+| GET | `/audit-logs` | Audit log | Bearer | audit:read (Management/Admin) |
+| GET | `/settings` | Application settings | Bearer | settings:manage (Admin) |
+| PUT | `/settings/{key}` | Update a whitelisted setting | Bearer | settings:manage (Admin) |
 

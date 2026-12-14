@@ -7,14 +7,16 @@ const { validate } = require('../../middleware/validate');
 const { requirePermission } = require('../../middleware/rbac');
 const { PERMISSIONS: P } = require('../../config/permissions');
 
-const r = Router();
+const employees = Router();
+employees.get('/', requirePermission(P.USER_READ), validate(v.list), c.list);
+employees.post('/', requirePermission(P.USER_CREATE), validate(v.create), c.create);
+employees.get('/:id', requirePermission(P.USER_READ), validate(v.byId), c.get);
+employees.patch('/:id', validate(v.update), c.update); // admin, or self (name only) – enforced in service
+employees.delete('/:id', requirePermission(P.USER_DEACTIVATE), validate(v.byId), c.remove);
+employees.put('/:id/roles', requirePermission(P.USER_CHANGE_ROLE), validate(v.setRoles), c.setRoles);
+employees.post('/:id/password', requirePermission(P.USER_UPDATE), validate(v.setPassword), c.setPassword);
 
-r.get('/', requirePermission(P.USER_READ), validate(v.list), c.list);
-r.post('/', requirePermission(P.USER_CREATE), validate(v.create), c.create);
-r.get('/:id', requirePermission(P.USER_READ), validate(v.byId), c.get);
-r.patch('/:id', validate(v.update), c.update); // self-service or admin – enforced in service
-r.post('/:id/deactivate', requirePermission(P.USER_DEACTIVATE), validate(v.byId), c.deactivate);
-r.post('/:id/activate', requirePermission(P.USER_DEACTIVATE), validate(v.byId), c.activate);
-r.post('/:id/reset-password', requirePermission(P.USER_UPDATE), validate(v.resetPassword), c.resetPassword);
+const roles = Router();
+roles.get('/', requirePermission(P.USER_READ), c.listRoles);
 
-module.exports = r;
+module.exports = { employees, roles };

@@ -2,23 +2,31 @@
 
 const { z, id, idParam } = require('../../middleware/validate');
 const { paginationQuery } = require('../../utils/pagination');
+const { zEnum, ATTENDANCE_STATUS } = require('../../utils/enums');
+
+const attendance = z.preprocess(
+  (x) => (typeof x === 'string' ? ATTENDANCE_STATUS.find((s) => s.toLowerCase() === x.trim().toLowerCase()) ?? x : x),
+  z.enum(ATTENDANCE_STATUS)
+);
 
 const base = {
-  title: z.string().trim().min(3).max(200),
-  type: z.enum(['CALL', 'MEETING']).default('MEETING'),
-  agenda: z.string().trim().max(10000).optional().nullable(),
-  clientId: id.optional().nullable(),
-  projectId: id.optional().nullable(),
-  scheduledAt: z.coerce.date(),
-  durationMins: z.coerce.number().int().min(5).max(24 * 60).default(30),
-  location: z.string().trim().max(500).optional().nullable(),
-  participantIds: z.array(id).max(200).default([]),
+  subject: z.string().trim().min(3).max(300),
+  agenda: z.string().trim().max(20000).optional().nullable(),
+  meeting_location: z.string().trim().max(1000).optional().nullable(),
+  meeting_url: z.url().max(2000).optional().nullable(),
+  client_id: id.optional().nullable(),
+  project_id: id.optional().nullable(),
+  starts_at: z.coerce.date(),
+  ends_at: z.coerce.date().optional().nullable(),
+  participant_ids: z.array(id).max(200).optional(),
 };
+const endsOk = (v) => !v.ends_at || !v.starts_at || v.ends_at >= v.starts_at;
+const endsMsg = { message: 'ends_at must be after starts_at', path: ['ends_at'] };
 
 const actionItem = z.object({
-  description: z.string().trim().min(3).max(5000),
-  ownerId: id.optional().nullable(),
-  dueDate: z.coerce.date().optional().nullable(),
+  action_description: z.string().trim().min(3).max(5000),
+  assigned_to: id.optional().nullable(),
+  due_date: z.coerce.date().optional().nullable(),
 });
 
 module.exports = {
@@ -27,58 +35,53 @@ module.exports = {
       ...paginationQuery,
       from: z.coerce.date().optional(),
       to: z.coerce.date().optional(),
-      clientId: id.optional(),
-      projectId: id.optional(),
-      status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']).optional(),
+      client_id: id.optional(),
+      project_id: id.optional(),
       mine: z.enum(['true', 'false']).optional(),
     }),
   },
   byId: { params: idParam },
-  create: { body: z.object({ ...base, actionItems: z.array(actionItem).max(100).optional() }) },
+  create: {
+    body: z
+      .object({ ...base, minutes_text: z.string().trim().max(100000).optional(), action_items: z.array(actionItem).max(100).optional() })
+      .refine(endsOk, endsMsg),
+  },
   update: {
     params: idParam,
     body: z
-      .object({
-        title: base.title.optional(),
-        type: z.enum(['CALL', 'MEETING']).optional(),
-        agenda: base.agenda,
-        clientId: base.clientId,
-        projectId: base.projectId,
-        scheduledAt: z.coerce.date().optional(),
-        durationMins: z.coerce.number().int().min(5).max(24 * 60).optional(),
-        location: base.location,
-        participantIds: z.array(id).max(200).optional(),
-        minutes: z.string().trim().max(50000).optional().nullable(),
-        status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']).optional(),
-      })
+      .object(base)
+      .partial()
+      .refine(endsOk, endsMsg)
       .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
   },
+  minutes: { params: idParam, body: z.object({ minutes_text: z.string().trim().min(1).max(100000) }) },
   attendance: {
     params: idParam,
-    body: z.object({ attendees: z.array(z.object({ userId: id, attended: z.boolean() })).min(1).max(200) }),
+    body: z.object({ attendees: z.array(z.object({ employee_id: id, attendance_status: attendance })).min(1).max(200) }),
   },
   addActionItem: { params: idParam, body: actionItem },
   updateActionItem: {
     params: idParam,
     body: z
       .object({
-        description: z.string().trim().min(3).max(5000).optional(),
-        ownerId: id.optional().nullable(),
-        dueDate: z.coerce.date().optional().nullable(),
-        status: z.enum(['OPEN', 'IN_PROGRESS', 'DONE', 'CANCELLED']).optional(),
+        action_description: z.string().trim().min(3).max(5000).optional(),
+        assigned_to: id.optional().nullable(),
+        due_date: z.coerce.date().optional().nullable(),
+        completed: z.boolean().optional(),
       })
       .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
   },
   convert: {
     params: idParam,
     body: z.object({
-      title: z.string().trim().min(3).max(200).optional(),
-      priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
-      teamId: id.optional().nullable(),
-      confirmDuplicate: z.boolean().default(false),
+      task_title: z.string().trim().min(3).max(300).optional(),
+      task_category: zEnum('task_category').optional(),
+      priority: zEnum('task_priority').optional(),
+      team_id: id.optional().nullable(),
+      confirm_duplicate: z.boolean().default(false),
     }),
   },
   myActionItems: {
-    query: z.object({ ...paginationQuery, status: z.enum(['OPEN', 'IN_PROGRESS', 'DONE', 'CANCELLED']).optional() }),
+    query: z.object({ ...paginationQuery, open: z.enum(['true', 'false']).default('true') }),
   },
 };

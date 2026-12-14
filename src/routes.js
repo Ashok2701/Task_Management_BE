@@ -17,14 +17,25 @@ api.use(secured);
 
 const org = require('./modules/org/org.routes');
 
-secured.use('/users', require('./modules/users/users.routes'));
+const employees = require('./modules/users/users.routes');
+const { catalogue } = require('./utils/enums');
+
+const { modulesFor, SCOPE_BY_ROLE } = require('./config/modules');
+
+secured.get('/meta/enums', (req, res) => res.json({ data: catalogue() }));
+// Which screens the signed-in employee's frontend should load (see src/config/modules.js)
+secured.get('/me/modules', (req, res) =>
+  res.json({ data: { role: req.user.role, scope: SCOPE_BY_ROLE[req.user.role] || 'own', managed_team_ids: req.user.managedTeamIds, modules: modulesFor(req.user) } }));
+secured.use('/employees', employees.employees);
+secured.use('/roles', employees.roles);
 secured.use('/teams', org.teams);
 secured.use('/departments', org.departments);
 secured.use('/clients', require('./modules/clients/clients.routes'));
 secured.use('/projects', require('./modules/projects/projects.routes'));
 secured.use('/tasks', require('./modules/tasks/tasks.routes'));
 secured.use('/dependencies', require('./modules/dependencies/dependencies.routes'));
-secured.use('/blockers', require('./modules/blockers/blockers.routes'));
+secured.use('/issues', require('./modules/issues/issues.routes'));
+secured.use('/calls', require('./modules/calls/calls.routes'));
 secured.use('/submissions', require('./modules/submissions/submissions.routes'));
 const meetingRoutes = require('./modules/meetings/meetings.routes');
 secured.use('/meetings', meetingRoutes.meetings);

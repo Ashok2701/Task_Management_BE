@@ -3,30 +3,41 @@
 const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const audit = require('../../services/audit.service');
-const { userMiniSelect } = require('../../utils/sanitize');
+const { employeeMini } = require('../../utils/sanitize');
 
 const teamInclude = {
-  department: { select: { id: true, name: true, code: true } },
-  lead: { select: userMiniSelect },
-  _count: { select: { members: { where: { status: 'ACTIVE' } } } },
+  department: { select: { department_id: true, department_name: true } },
+  team_lead: { select: employeeMini },
+  _count: { select: { members: { where: { deleted_at: null, account_status: 'Active' } } } },
 };
 
-async function ensureRole(userId, roles, label) {
-  if (!userId) return;
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } });
-  if (!u || u.status !== 'ACTIVE') throw ApiError.badRequest(`${label} must be an active user`);
-  if (!roles.includes(u.role)) throw ApiError.badRequest(`${label} must have one of roles: ${roles.join(', ')}`);
+async function ensureActiveEmployee(employeeId, label) {
+  if (!employeeId) return;
+  const e = await prisma.employees.findUnique({
+    where: { employee_id: employeeId },
+    select: { account_status: true, deleted_at: true },
+  });
+  if (!e || e.deleted_at || e.account_status !== 'Active') throw ApiError.badRequest(`${label} must be an active employee`);
 }
 
 module.exports = {
-  listTeams: () => prisma.team.findMany({ include: teamInclude, orderBy: { name: 'asc' } }),
+  listTeams: (q = {}) =>
+    prisma.teams.findMany({
+      where: { ...(q.include_inactive ? {} : { is_active: true }), ...(q.department_id ? { department_id: q.department_id } : {}) },
+      include: teamInclude,
+      orderBy: { team_name: 'asc' },
+    }),
 
   async getTeam(id) {
-    const team = await prisma.team.findUnique({
-      where: { id },
+    const team = await prisma.teams.findUnique({
+      where: { team_id: id },
       include: {
         ...teamInclude,
-        members: { where: { status: 'ACTIVE' }, select: { ...userMiniSelect, role: true, designation: true, email: true } },
+        members: {
+          where: { deleted_at: null, account_status: 'Active' },
+          select: { ...employeeMini, email: true },
+          orderBy: { employee_name: 'asc' },
+        },
       },
     });
     if (!team) throw ApiError.notFound('Team');
@@ -34,51 +45,51 @@ module.exports = {
   },
 
   async createTeam(data, ctx) {
-    await ensureRole(data.leadId, ['TEAM_LEAD', 'DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN'], 'Team lead');
-    const team = await prisma.team.create({ data, include: teamInclude });
-    await audit.record(ctx, { action: 'TEAM_CREATE', entityType: 'TEAM', entityId: team.id, after: data });
+    await ensureActiveEmployee(data.team_lead_employee_id, 'Team lead');
+    const team = await prisma.teams.create({ data, include: teamInclude });
+    await audit.record(ctx, { action: 'TEAM_CREATE', entityType: 'team', entityId: team.team_id, after: data });
     return team;
   },
 
   async updateTeam(id, data, ctx) {
-    await ensureRole(data.leadId, ['TEAM_LEAD', 'DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN'], 'Team lead');
-    const before = await prisma.team.findUnique({ where: { id } });
+    await ensureActiveEmployee(data.team_lead_employee_id, 'Team lead');
+    const before = await prisma.teams.findUnique({ where: { team_id: id } });
     if (!before) throw ApiError.notFound('Team');
-    const team = await prisma.team.update({ where: { id }, data, include: teamInclude });
-    await audit.record(ctx, { action: 'TEAM_UPDATE', entityType: 'TEAM', entityId: id, before, after: data });
+    const team = await prisma.teams.update({ where: { team_id: id }, data, include: teamInclude });
+    await audit.record(ctx, { action: 'TEAM_UPDATE', entityType: 'team', entityId: id, before, after: data });
     return team;
   },
 
-  async addMembers(id, userIds, ctx) {
-    const team = await prisma.team.findUnique({ where: { id } });
+  /** Moves employees into the team (and the team's department, if it has one). */
+  async addMembers(id, employeeIds, ctx) {
+    const team = await prisma.teams.findUnique({ where: { team_id: id } });
     if (!team) throw ApiError.notFound('Team');
-    const res = await prisma.user.updateMany({
-      where: { id: { in: userIds } },
-      data: { teamId: id, ...(team.departmentId ? { departmentId: team.departmentId } : {}) },
+    const res = await prisma.employees.updateMany({
+      where: { employee_id: { in: employeeIds }, deleted_at: null },
+      data: { team_id: id, ...(team.department_id ? { department_id: team.department_id } : {}) },
     });
-    await audit.record(ctx, { action: 'TEAM_MEMBERS_ADD', entityType: 'TEAM', entityId: id, after: { userIds } });
+    await audit.record(ctx, { action: 'TEAM_MEMBERS_ADD', entityType: 'team', entityId: id, after: { employee_ids: employeeIds } });
     return { updated: res.count };
   },
 
-  listDepartments: () =>
-    prisma.department.findMany({
-      include: { head: { select: userMiniSelect }, teams: { select: { id: true, name: true, code: true } } },
-      orderBy: { name: 'asc' },
+  listDepartments: (q = {}) =>
+    prisma.departments.findMany({
+      where: q.include_inactive ? {} : { is_active: true },
+      include: { teams: { select: { team_id: true, team_name: true, is_active: true }, orderBy: { team_name: 'asc' } } },
+      orderBy: { department_name: 'asc' },
     }),
 
   async createDepartment(data, ctx) {
-    await ensureRole(data.headId, ['DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN'], 'Department head');
-    const d = await prisma.department.create({ data });
-    await audit.record(ctx, { action: 'DEPARTMENT_CREATE', entityType: 'DEPARTMENT', entityId: d.id, after: data });
+    const d = await prisma.departments.create({ data });
+    await audit.record(ctx, { action: 'DEPARTMENT_CREATE', entityType: 'department', entityId: d.department_id, after: data });
     return d;
   },
 
   async updateDepartment(id, data, ctx) {
-    await ensureRole(data.headId, ['DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN'], 'Department head');
-    const before = await prisma.department.findUnique({ where: { id } });
+    const before = await prisma.departments.findUnique({ where: { department_id: id } });
     if (!before) throw ApiError.notFound('Department');
-    const d = await prisma.department.update({ where: { id }, data });
-    await audit.record(ctx, { action: 'DEPARTMENT_UPDATE', entityType: 'DEPARTMENT', entityId: id, before, after: data });
+    const d = await prisma.departments.update({ where: { department_id: id }, data });
+    await audit.record(ctx, { action: 'DEPARTMENT_UPDATE', entityType: 'department', entityId: id, before, after: data });
     return d;
   },
 };

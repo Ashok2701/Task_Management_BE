@@ -1,281 +1,256 @@
 'use strict';
 
-const crypto = require('crypto');
+/**
+ * Manual review of WhatsApp / email intake. Nothing becomes a task without a person
+ * confirming it, and a confirmed draft can be merged into an existing task instead of
+ * creating a duplicate main task.
+ *
+ * Statuses (processing_status): Received (not task-like) → Draft Created → (edited)
+ * Awaiting Confirmation → Confirmed (new task) | Linked (merged into a task) | Ignored | Duplicate.
+ */
 const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const audit = require('../../services/audit.service');
-const inbound = require('../../services/integrations/inbound.service');
+const settings = require('../../services/settings.service');
 const extraction = require('../../services/integrations/extraction.service');
-const { toPrisma, envelope } = require('../../utils/pagination');
-const { userMiniSelect } = require('../../utils/sanitize');
-const { canViewTask } = require('../../utils/scope');
+const inbound = require('../../services/integrations/inbound.service');
+const { source: src, shape, SOURCES } = require('../../services/integrations/sources');
+const { withActor } = require('../../utils/db');
+const { canViewTask, managesTeam } = require('../../utils/scope');
+const { employeeMini, clientMini } = require('../../utils/sanitize');
 const tasks = require('../tasks/tasks.service');
 
-const DEFAULT_REVIEWERS = ['TEAM_LEAD', 'DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN'];
+const OPEN = ['Received', 'Pending_Review', 'Draft_Created', 'Awaiting_Confirmation'];
+const DONE = ['Confirmed', 'Linked', 'Ignored', 'Duplicate'];
 
-const draftInclude = {
-  inboundMessage: true,
-  client: { select: { id: true, name: true, code: true } },
-  suggestedAssignee: { select: userMiniSelect },
-  reviewedBy: { select: userMiniSelect },
-  createdTask: { select: { id: true, taskCode: true, status: true } },
-  mergedIntoTask: { select: { id: true, taskCode: true, status: true } },
+const include = {
+  client: { select: clientMini },
+  confirmer: { select: employeeMini },
+  linked_task: { select: { task_id: true, task_number: true, task_title: true, status: true } },
 };
 
-async function reviewerRoles() {
-  const s = await prisma.systemSetting.findUnique({ where: { key: 'intake.reviewerRoles' } });
-  return Array.isArray(s?.value) ? s.value : DEFAULT_REVIEWERS;
+async function isReviewer(user) {
+  const roles = await settings.get('intake.reviewerRoles');
+  return roles.includes(user.role);
 }
 
-/**
- * Reviewer = role allowed by the `intake.reviewerRoles` setting.
- * Team Leads are limited to drafts routed to their teams (or not yet routed);
- * other reviewer roles see every draft.
- */
-async function isReviewer(user, draft) {
-  const roles = await reviewerRoles();
-  if (!roles.includes(user.role)) return false;
-  if (!draft || user.role !== 'TEAM_LEAD') return true;
-  return !draft.teamId || (user.managedTeamIds || []).includes(draft.teamId);
+function canHandle(user, reviewer, row) {
+  if (reviewer) return true;
+  const d = row.draft_payload || {};
+  return d.suggested_assignee_id === user.id || (d.team_id && managesTeam(user, d.team_id));
 }
 
-async function canActOnDraft(user, draft) {
-  return draft.suggestedAssigneeId === user.id || (await isReviewer(user, draft));
+async function load(user, key, id) {
+  const s = src(key);
+  const row = await prisma[s.model].findUnique({ where: { [s.idField]: id }, include });
+  if (!row || !canHandle(user, await isReviewer(user), row)) throw ApiError.notFound('Message');
+  return row;
 }
 
-async function requireReviewer(user) {
-  if (!(await isReviewer(user))) throw ApiError.forbidden('You are not an intake reviewer');
+/** Duplicate candidates stored on the draft, re-checked and masked for this reviewer. */
+async function visibleCandidates(user, candidates = []) {
+  const out = [];
+  for (const c of candidates) {
+    const t = c.task_id ? await tasks.loadTask(c.task_id).catch(() => null) : null;
+    if (!t || tasks.CLOSED.includes(t.status)) continue;
+    const visible = canViewTask(user, t);
+    out.push({ task_number: c.task_number, score: c.score, status: t.status, visible, task_id: visible ? t.task_id : undefined, task_title: visible ? t.task_title : undefined });
+  }
+  return out;
 }
 
-// ───────────────────────── messages ─────────────────────────
+async function present(user, key, row) {
+  const d = row.draft_payload;
+  return shape(key, d?.duplicate_candidates ? { ...row, draft_payload: { ...d, duplicate_candidates: await visibleCandidates(user, d.duplicate_candidates) } } : row);
+}
 
 async function listMessages(user, q) {
-  await requireReviewer(user);
-  const where = { ...(q.source && { source: q.source }), ...(q.status && { status: q.status }) };
-  const [items, total] = await prisma.$transaction([
-    prisma.inboundMessage.findMany({
-      where,
-      orderBy: { receivedAt: 'desc' },
-      include: { drafts: { select: { id: true, status: true } } },
-      omit: { raw: true },
-      ...toPrisma(q),
-    }),
-    prisma.inboundMessage.count({ where }),
-  ]);
-  return envelope(items, total, q);
-}
-
-/** Manual entry – e.g. a forwarded WhatsApp chat or an email pasted by a coordinator. */
-async function manualMessage(user, body, ctx) {
-  await requireReviewer(user);
-  const r = await inbound.ingest({
-    ...body,
-    externalId: body.externalId || `manual-${crypto.randomUUID()}`,
-    receivedAt: body.receivedAt || new Date(),
-    raw: { enteredBy: user.id, manual: true },
-  });
-  await audit.record(ctx, { action: 'INBOUND_MANUAL_ENTRY', entityType: 'INBOUND_MESSAGE', entityId: r.message.id });
-  return r;
-}
-
-async function getMessage(user, id) {
-  await requireReviewer(user);
-  const m = await prisma.inboundMessage.findUnique({ where: { id }, include: { drafts: true } });
-  if (!m) throw ApiError.notFound('Message');
-  return m;
-}
-
-/** Reviewer decides a message that was not auto-detected IS a task. */
-async function draftFromMessage(user, id, ctx) {
-  const m = await getMessage(user, id);
-  if (m.drafts.some((d) => d.status === 'PENDING_REVIEW')) throw ApiError.conflict('A pending draft already exists');
-  if (m.status === 'CONVERTED') throw ApiError.conflict('Message already converted to a task');
-  const analysis = await extraction.analyse(m);
-  const draft = await prisma.$transaction((tx) =>
-    inbound.createDraftTx(tx, m, analysis, { reviewerNote: `Draft created manually by ${user.name}` })
-  );
-  await audit.record(ctx, { action: 'DRAFT_CREATE_MANUAL', entityType: 'TASK_DRAFT', entityId: draft.id, after: { messageId: id } });
-  return draft;
-}
-
-async function ignoreMessage(user, id, { reason }, ctx) {
-  const m = await getMessage(user, id);
-  if (m.status === 'CONVERTED') throw ApiError.conflict('Message already converted to a task');
-  await prisma.$transaction([
-    prisma.inboundMessage.update({ where: { id }, data: { status: 'IGNORED' } }),
-    prisma.taskDraft.updateMany({
-      where: { inboundMessageId: id, status: 'PENDING_REVIEW' },
-      data: { status: 'REJECTED', reviewedById: user.id, reviewedAt: new Date(), reviewNote: reason || 'Not a task' },
-    }),
-  ]);
-  await audit.record(ctx, { action: 'INBOUND_IGNORE', entityType: 'INBOUND_MESSAGE', entityId: id, after: { reason } });
-}
-
-// ───────────────────────── drafts ─────────────────────────
-
-async function listDrafts(user, q) {
-  const roles = await reviewerRoles();
-  const and = [{ status: q.status }];
-  if (q.teamId) and.push({ teamId: q.teamId });
-  if (!roles.includes(user.role)) {
-    and.push({ suggestedAssigneeId: user.id });
-  } else if (user.role === 'TEAM_LEAD') {
-    and.push({ OR: [{ teamId: null }, { teamId: { in: user.managedTeamIds || [] } }, { suggestedAssigneeId: user.id }] });
+  const reviewer = await isReviewer(user);
+  const where = { AND: [] };
+  if (q.status) where.AND.push({ processing_status: { in: q.status } });
+  else if (q.pending !== 'false') where.AND.push({ processing_status: { in: OPEN } });
+  if (!reviewer) {
+    const or = [{ draft_payload: { path: ['suggested_assignee_id'], equals: user.id } }];
+    for (const t of user.managedTeamIds || []) or.push({ draft_payload: { path: ['team_id'], equals: t } });
+    where.AND.push({ OR: or });
   }
-  const where = { AND: and };
-  const [items, total] = await prisma.$transaction([
-    prisma.taskDraft.findMany({ where, include: draftInclude, orderBy: { createdAt: 'desc' }, ...toPrisma(q) }),
-    prisma.taskDraft.count({ where }),
-  ]);
-  return envelope(items, total, q);
+  const keys = q.source ? [q.source] : Object.keys(SOURCES);
+  const take = q.page * q.pageSize;
+  const results = await Promise.all(
+    keys.map(async (key) => {
+      const s = SOURCES[key];
+      const w = { AND: [...where.AND] };
+      if (q.q) {
+        w.AND.push({
+          OR: [
+            { message_content: { contains: q.q, mode: 'insensitive' } },
+            { sender: { contains: q.q, mode: 'insensitive' } },
+            ...(s.hasSubject ? [{ subject: { contains: q.q, mode: 'insensitive' } }] : []),
+          ],
+        });
+      }
+      const [items, total] = await prisma.$transaction([
+        prisma[s.model].findMany({ where: w, include, orderBy: { received_at: 'desc' }, take }),
+        prisma[s.model].count({ where: w }),
+      ]);
+      return { items: items.map((r) => shape(key, r)), total };
+    })
+  );
+  const merged = results
+    .flatMap((r) => r.items)
+    .sort((a, b) => b.received_at - a.received_at)
+    .slice((q.page - 1) * q.pageSize, q.page * q.pageSize);
+  const total = results.reduce((s, r) => s + r.total, 0);
+  return { data: merged, meta: { page: q.page, pageSize: q.pageSize, total, totalPages: Math.max(1, Math.ceil(total / q.pageSize)) } };
 }
 
-async function loadDraft(user, id) {
-  const d = await prisma.taskDraft.findUnique({ where: { id }, include: draftInclude });
-  if (!d || !(await canActOnDraft(user, d))) throw ApiError.notFound('Draft');
-  return d;
+async function getMessage(user, key, id) {
+  return present(user, key, await load(user, key, id));
 }
 
-/** Draft detail with duplicate candidates recomputed for the viewer (masked when not visible). */
-async function getDraft(user, id) {
-  const d = await loadDraft(user, id);
-  const duplicates = await tasks.findDuplicateCandidates(user, {
-    title: d.title,
-    description: d.description,
-    clientId: d.clientId,
+async function manualMessage(user, body, ctx) {
+  const r = await inbound.ingest(
+    {
+      source: body.source,
+      externalId: body.external_message_id,
+      sender: body.sender,
+      senderName: body.sender_name,
+      recipient: body.recipient,
+      subject: body.subject,
+      body: body.message_content,
+      receivedAt: body.received_at || new Date(),
+      raw: { manual_entry_by: user.id },
+    },
+    { actorId: ctx?.actorId, forceDraft: body.create_draft }
+  );
+  return { ...r, message: await present(user, body.source, r.message) };
+}
+
+function ensureOpen(row) {
+  if (DONE.includes(row.processing_status)) {
+    throw ApiError.conflict(`Message is already ${row.processing_status.replace(/_/g, ' ')}`, { linked_task_id: row.linked_task_id });
+  }
+}
+
+/** (Re)builds a draft for a message that was not auto-drafted. */
+async function draftFromMessage(user, key, id, ctx) {
+  const s = src(key);
+  const row = await load(user, key, id);
+  ensureOpen(row);
+  const analysis = await extraction.analyse({ source: key, sender: row.sender, subject: row.subject, body: row.message_content, receivedAt: row.received_at });
+  const draft = await inbound.buildDraft({ sender_name: row.draft_payload?.sender_name }, analysis, { drafted_by: user.id });
+  await prisma.$transaction(async (tx) => {
+    await tx[s.model].update({ where: { [s.idField]: id }, data: { draft_payload: draft, processing_status: 'Draft_Created', client_id: draft.client_id } });
+    await audit.record(ctx, { action: 'INTAKE_DRAFT_CREATE', entityType: s.model, entityId: id }, tx);
   });
-  return { ...d, duplicateCandidates: duplicates };
+  return getMessage(user, key, id);
 }
 
-function ensurePending(d) {
-  if (d.status !== 'PENDING_REVIEW') throw ApiError.conflict(`Draft is already ${d.status}`);
+async function updateDraft(user, key, id, patch, ctx) {
+  const s = src(key);
+  const row = await load(user, key, id);
+  ensureOpen(row);
+  if (!row.draft_payload?.task_title && !patch.task_title) throw ApiError.badRequest('Create a draft first (POST …/draft) or give task_title');
+  if (patch.client_id) await tasks.resolveClientProject({ client_id: patch.client_id });
+  const draft = { ...(row.draft_payload || {}), ...patch, edited_by: user.id, edited_at: new Date().toISOString() };
+  if (patch.task_title || patch.task_description !== undefined || patch.client_id !== undefined) {
+    draft.duplicate_candidates = await inbound.duplicateRefs(draft);
+  }
+  await prisma[s.model].update({
+    where: { [s.idField]: id },
+    data: { draft_payload: draft, processing_status: 'Awaiting_Confirmation', ...(patch.client_id !== undefined ? { client_id: patch.client_id } : {}) },
+  });
+  await audit.record(ctx, { action: 'INTAKE_DRAFT_UPDATE', entityType: s.model, entityId: id, after: patch });
+  return getMessage(user, key, id);
 }
 
-async function updateDraft(user, id, body, ctx) {
-  const d = await loadDraft(user, id);
-  ensurePending(d);
-  const updated = await prisma.taskDraft.update({ where: { id }, data: body, include: draftInclude });
-  await audit.record(ctx, { action: 'DRAFT_CORRECT', entityType: 'TASK_DRAFT', entityId: id, before: d, after: body });
-  return updated;
-}
-
-async function confirm(user, id, body, ctx) {
-  const d = await loadDraft(user, id);
-  ensurePending(d);
+/** Creates the main task from the draft (manual confirmation). */
+async function confirm(user, key, id, body, ctx) {
+  const s = src(key);
+  const row = await load(user, key, id);
+  ensureOpen(row);
+  const d = row.draft_payload || {};
+  if (!d.task_title) throw ApiError.badRequest('Message has no draft yet; create one first');
   const data = {
-    title: d.title,
-    description: d.description,
-    clientId: d.clientId,
-    projectId: body.projectId ?? null,
-    teamId: d.teamId,
+    task_title: d.task_title,
+    task_description: `${d.task_description || row.message_content}\n\n— via ${s.label} from ${d.sender_name ? `${d.sender_name} ` : ''}<${row.sender || 'unknown'}> on ${row.received_at.toISOString()}`,
+    task_category: d.task_category,
+    client_id: d.client_id ?? row.client_id ?? null,
+    project_id: body.project_id ?? null,
+    team_id: d.team_id ?? null,
     priority: d.priority,
-    dueDate: d.dueDate,
-    assignedToId: body.assignedToId !== undefined ? body.assignedToId : d.suggestedAssigneeId,
+    due_date: d.due_date ? new Date(`${d.due_date}T00:00:00.000Z`) : null,
+    assigned_to: body.assigned_to !== undefined ? body.assigned_to : d.suggested_assignee_id ?? null,
   };
   Object.assign(data, await tasks.resolveClientProject(data));
-  if (data.assignedToId) {
-    const a = await prisma.user.findUnique({ where: { id: data.assignedToId }, select: { status: true } });
-    if (a?.status !== 'ACTIVE') throw ApiError.badRequest('Assignee must be an active user');
-  }
+  if (data.assigned_to) await tasks.activeEmployee(data.assigned_to, 'Assignee');
+  if (data.due_date && data.due_date < tasks.startOfToday()) data.due_date = null; // past deadline from text → leave unset
 
   const candidates = await tasks.findDuplicateCandidates(user, data);
-  if (candidates.length && !body.confirmDuplicate) {
+  if (candidates.length && !body.confirm_duplicate) {
     throw ApiError.conflict(
-      'Possible duplicate task. Merge the draft into the existing task, or confirm with confirmDuplicate=true.',
+      'This looks like an existing task. Merge the message into it, or confirm again with confirm_duplicate=true.',
       { candidates },
       'DUPLICATE_SUSPECTED'
     );
   }
-  if (candidates.length) data.duplicateConfirmedAgainst = candidates.map((c) => c.taskCode);
-
-  const task = await prisma.$transaction(async (tx) => {
-    // re-check inside the transaction to avoid double confirmation races
-    const fresh = await tx.taskDraft.updateMany({
-      where: { id, status: 'PENDING_REVIEW' },
-      data: { status: 'CONFIRMED', reviewedById: user.id, reviewedAt: new Date(), reviewNote: body.note },
-    });
-    if (fresh.count !== 1) throw ApiError.conflict('Draft was already processed');
+  const task = await withActor(user, async (tx) => {
+    // re-check inside the transaction so two reviewers cannot both confirm
+    const fresh = await tx[s.model].findUnique({ where: { [s.idField]: id }, select: { processing_status: true } });
+    if (DONE.includes(fresh.processing_status)) throw ApiError.conflict('Message was already processed');
     const t = await tasks.createTaskTx(tx, user, data, {
-      source: d.inboundMessage?.source || 'MANUAL',
-      sourceReference: d.inboundMessageId ? `inbound:${d.inboundMessageId}` : `draft:${id}`,
+      source: s.work,
       ctx,
+      duplicateOf: candidates.length ? candidates.map((c) => c.task_number) : undefined,
     });
-    await tx.taskDraft.update({ where: { id }, data: { createdTaskId: t.id } });
-    if (d.inboundMessageId) await tx.inboundMessage.update({ where: { id: d.inboundMessageId }, data: { status: 'CONVERTED' } });
-    await tasks.activity(tx, t.id, user.id, 'CREATED_FROM_INTAKE', {
-      meta: {
-        draftId: id,
-        inboundMessageId: d.inboundMessageId,
-        source: d.inboundMessage?.source,
-        sender: d.inboundMessage?.sender,
-        externalId: d.inboundMessage?.externalId,
-        receivedAt: d.inboundMessage?.receivedAt,
+    await tx[s.model].update({
+      where: { [s.idField]: id },
+      data: {
+        processing_status: 'Confirmed',
+        linked_task_id: t.task_id,
+        confirmed_by: user.id,
+        confirmed_at: new Date(),
+        draft_payload: { ...d, confirm_note: body.note || undefined },
       },
     });
+    await audit.record(ctx, { action: 'INTAKE_CONFIRM', entityType: s.model, entityId: id, after: { task_id: t.task_id } }, tx);
     return t;
   });
-  await audit.record(ctx, { action: 'DRAFT_CONFIRM', entityType: 'TASK_DRAFT', entityId: id, after: { taskId: task.id } });
-  return tasks.get(user, task.id);
+  return tasks.get(user, task.task_id);
 }
 
-/** Attach the message to an existing main task instead of creating a duplicate. */
-async function merge(user, id, { taskId, note }, ctx) {
-  const d = await loadDraft(user, id);
-  ensurePending(d);
-  const task = await tasks.loadTask(taskId);
-  if (!canViewTask(user, task)) throw ApiError.notFound('Task');
-  if (tasks.CLOSED.includes(task.status)) throw ApiError.conflict('Cannot merge into a closed task; reopen it first');
-  const m = d.inboundMessage;
-  await prisma.$transaction(async (tx) => {
-    const fresh = await tx.taskDraft.updateMany({
-      where: { id, status: 'PENDING_REVIEW' },
-      data: { status: 'MERGED', mergedIntoTaskId: taskId, reviewedById: user.id, reviewedAt: new Date(), reviewNote: note },
+/** Adds the message to an existing task's updates instead of creating a duplicate. */
+async function merge(user, key, id, { task_id: taskId, note }, ctx) {
+  const s = src(key);
+  const row = await load(user, key, id);
+  ensureOpen(row);
+  await tasks.getVisibleTask(user, taskId);
+  const text = `${s.label} from ${row.draft_payload?.sender_name || row.sender || 'unknown'} (${row.received_at.toISOString()}):\n${row.message_content}${note ? `\n\nNote: ${note}` : ''}`;
+  await withActor(user, async (tx) => {
+    await tasks.addUpdate(user, taskId, { update_text: text.slice(0, 10000) }, ctx, { source: s.work, tx });
+    await tx[s.model].update({
+      where: { [s.idField]: id },
+      data: { processing_status: 'Linked', linked_task_id: taskId, confirmed_by: user.id, confirmed_at: new Date() },
     });
-    if (fresh.count !== 1) throw ApiError.conflict('Draft was already processed');
-    await tx.taskUpdate.create({
-      data: {
-        taskId,
-        authorId: user.id,
-        type: 'NOTE',
-        message: `[${m?.source || 'INTAKE'} from ${m?.senderName || m?.sender || 'unknown'} at ${
-          m?.receivedAt?.toISOString() || ''
-        }]\n${d.description}${note ? `\n\nReviewer note: ${note}` : ''}`,
-      },
-    });
-    await tasks.activity(tx, taskId, user.id, 'INTAKE_MERGED', {
-      meta: { draftId: id, inboundMessageId: d.inboundMessageId, externalId: m?.externalId },
-    });
-    if (d.inboundMessageId) await tx.inboundMessage.update({ where: { id: d.inboundMessageId }, data: { status: 'CONVERTED' } });
+    await audit.record(ctx, { action: 'INTAKE_MERGE', entityType: s.model, entityId: id, after: { task_id: taskId } }, tx);
   });
-  await audit.record(ctx, { action: 'DRAFT_MERGE', entityType: 'TASK_DRAFT', entityId: id, after: { taskId } });
-  return tasks.get(user, taskId);
+  return getMessage(user, key, id);
 }
 
-async function reject(user, id, { reason }, ctx) {
-  const d = await loadDraft(user, id);
-  ensurePending(d);
-  await prisma.$transaction([
-    prisma.taskDraft.update({
-      where: { id },
-      data: { status: 'REJECTED', reviewedById: user.id, reviewedAt: new Date(), reviewNote: reason },
-    }),
-    ...(d.inboundMessageId
-      ? [prisma.inboundMessage.update({ where: { id: d.inboundMessageId }, data: { status: 'IGNORED' } })]
-      : []),
-  ]);
-  await audit.record(ctx, { action: 'DRAFT_REJECT', entityType: 'TASK_DRAFT', entityId: id, after: { reason } });
+async function ignore(user, key, id, { reason }, ctx) {
+  const s = src(key);
+  const row = await load(user, key, id);
+  ensureOpen(row);
+  await prisma[s.model].update({
+    where: { [s.idField]: id },
+    data: {
+      processing_status: 'Ignored',
+      confirmed_by: user.id,
+      confirmed_at: new Date(),
+      draft_payload: { ...(row.draft_payload || {}), ignore_reason: reason || null },
+    },
+  });
+  await audit.record(ctx, { action: 'INTAKE_IGNORE', entityType: s.model, entityId: id, after: { reason } });
 }
 
-module.exports = {
-  listMessages,
-  manualMessage,
-  getMessage,
-  draftFromMessage,
-  ignoreMessage,
-  listDrafts,
-  getDraft,
-  updateDraft,
-  confirm,
-  merge,
-  reject,
-};
+module.exports = { listMessages, getMessage, manualMessage, draftFromMessage, updateDraft, confirm, merge, ignore };

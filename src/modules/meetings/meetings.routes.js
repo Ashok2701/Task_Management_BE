@@ -12,6 +12,8 @@ meetings.get('/', requirePermission(P.MEETING_READ), validate(v.list), c.list);
 meetings.post('/', requirePermission(P.MEETING_WRITE), validate(v.create), c.create);
 meetings.get('/:id', requirePermission(P.MEETING_READ), validate(v.byId), c.get);
 meetings.patch('/:id', requirePermission(P.MEETING_WRITE), validate(v.update), c.update);
+meetings.delete('/:id', requirePermission(P.MEETING_WRITE), validate(v.byId), c.remove);
+meetings.put('/:id/minutes', requirePermission(P.MEETING_WRITE), validate(v.minutes), c.setMinutes);
 meetings.post('/:id/attendance', requirePermission(P.MEETING_WRITE), validate(v.attendance), c.attendance);
 meetings.post('/:id/action-items', requirePermission(P.MEETING_WRITE), validate(v.addActionItem), c.addActionItem);
 

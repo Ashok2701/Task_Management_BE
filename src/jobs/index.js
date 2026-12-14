@@ -7,7 +7,6 @@
 const config = require('../config');
 const logger = require('../config/logger');
 const { runOverdueCheck } = require('./overdue.job');
-const { processDeliveries } = require('../services/notifications/notification.service');
 
 const timers = [];
 
@@ -31,7 +30,6 @@ function every(ms, name, fn) {
 
 function start() {
   every(config.jobs.overdueIntervalMs, 'overdue-reminders', () => runOverdueCheck());
-  every(30 * 1000, 'notification-delivery', () => processDeliveries());
   logger.info('Background jobs started');
 }
 

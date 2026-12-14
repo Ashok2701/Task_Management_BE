@@ -31,10 +31,10 @@ function scoreTaskLikelihood(text) {
 }
 
 function extractPriority(text) {
-  if (/\b(critical|p1|sev ?1|production (is )?down|outage)\b/i.test(text)) return { value: 'CRITICAL', confidence: 0.8 };
-  if (/\b(urgent|asap|immediately|high priority|top priority)\b/i.test(text)) return { value: 'HIGH', confidence: 0.7 };
-  if (/\b(low priority|no rush|whenever|not urgent)\b/i.test(text)) return { value: 'LOW', confidence: 0.7 };
-  return { value: 'MEDIUM', confidence: 0.3 };
+  if (/\b(critical|p1|sev ?1|production (is )?down|outage)\b/i.test(text)) return { value: 'Critical', confidence: 0.8 };
+  if (/\b(urgent|asap|immediately|high priority|top priority)\b/i.test(text)) return { value: 'High', confidence: 0.7 };
+  if (/\b(low priority|no rush|whenever|not urgent)\b/i.test(text)) return { value: 'Low', confidence: 0.7 };
+  return { value: 'Medium', confidence: 0.3 };
 }
 
 function endOfDay(d) {
@@ -73,47 +73,57 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const digits = (s) => (s || '').replace(/\D/g, '');
 
 async function matchClient(text, { sender, source }) {
-  const clients = await prisma.client.findMany({
-    where: { status: 'ACTIVE' },
-    select: { id: true, name: true, code: true, contactEmail: true, contactPhone: true },
+  const clients = await prisma.clients.findMany({
+    where: { is_active: true, deleted_at: null },
+    select: { client_id: true, client_name: true, client_code: true, email: true, phone: true },
   });
   // 1) sender identity (strongest signal)
   for (const c of clients) {
-    if (source === 'EMAIL' && c.contactEmail) {
-      const dom = c.contactEmail.split('@')[1]?.toLowerCase();
-      if (dom && sender.toLowerCase().endsWith(`@${dom}`)) return { value: c.id, label: c.name, confidence: 0.85, via: 'sender-domain' };
+    if (source === 'email' && c.email && sender) {
+      const dom = c.email.split('@')[1]?.toLowerCase();
+      if (dom && sender.toLowerCase().endsWith(`@${dom}`)) return { value: c.client_id, label: c.client_name, confidence: 0.85, via: 'sender-domain' };
     }
-    if (source === 'WHATSAPP' && c.contactPhone && digits(c.contactPhone).endsWith(digits(sender).slice(-10))) {
-      return { value: c.id, label: c.name, confidence: 0.85, via: 'sender-phone' };
+    if (source === 'whatsapp' && c.phone && digits(sender).length >= 7 && digits(c.phone).endsWith(digits(sender).slice(-10))) {
+      return { value: c.client_id, label: c.client_name, confidence: 0.85, via: 'sender-phone' };
     }
   }
   // 2) name / code mention in the text
   for (const c of clients) {
-    const re = new RegExp(`\\b(${escapeRe(c.name)}|${escapeRe(c.code)})\\b`, 'i');
-    if (re.test(text)) return { value: c.id, label: c.name, confidence: 0.65, via: 'mention' };
+    const names = [c.client_name, c.client_code].filter(Boolean).map(escapeRe).join('|');
+    if (names && new RegExp(`\\b(${names})\\b`, 'i').test(text)) return { value: c.client_id, label: c.client_name, confidence: 0.65, via: 'mention' };
   }
   return { value: null, confidence: 0 };
 }
 
 async function matchTeam(text) {
-  const teams = await prisma.team.findMany({ select: { id: true, name: true, code: true, leadId: true } });
+  const teams = await prisma.teams.findMany({ where: { is_active: true }, select: { team_id: true, team_name: true, team_lead_employee_id: true } });
   for (const t of teams) {
-    const base = t.name.replace(/\s*team$/i, '');
-    const re = new RegExp(`\\b(${escapeRe(t.name)}|${escapeRe(base)}( team)?|${escapeRe(t.code)} team)\\b`, 'i');
-    if (re.test(text)) return { value: t.id, label: t.name, leadId: t.leadId, confidence: 0.6 };
+    const base = t.team_name.replace(/\s*team$/i, '');
+    const re = new RegExp(`\\b(${escapeRe(t.team_name)}|${escapeRe(base)}( team)?)\\b`, 'i');
+    if (re.test(text)) return { value: t.team_id, label: t.team_name, leadId: t.team_lead_employee_id, confidence: 0.6 };
   }
   return { value: null, confidence: 0 };
 }
 
+function guessCategory(text) {
+  if (/\b(bug|error|fail(ed|ing|ure)?|not working|broken|crash)\b/i.test(text)) return 'Bug_Fix';
+  if (/\b(deploy|release|go[- ]live|rollout)\b/i.test(text)) return 'Deployment';
+  if (/\b(document|documentation|manual|sop)\b/i.test(text)) return 'Documentation';
+  if (/\b(test|testing|uat|qa)\b/i.test(text)) return 'Testing';
+  if (/\b(support|help|unable|cannot|can't|access|password|login)\b/i.test(text)) return 'Support';
+  if (/\b(develop|build|implement|feature|enhancement|new screen|report)\b/i.test(text)) return 'Development';
+  return 'Other';
+}
+
 function makeTitle(subject, body) {
   const s = (subject || '').replace(/^(re|fw|fwd):\s*/gi, '').trim();
-  if (s.length >= 5) return s.slice(0, 200);
+  if (s.length >= 5) return s.slice(0, 300);
   const first = body.trim().split(/(?<=[.!?])\s|\n/)[0] || body;
   return first.length > 120 ? `${first.slice(0, 117)}...` : first;
 }
 
 /**
- * @param {{source:'WHATSAPP'|'EMAIL', sender:string, subject?:string, body:string, receivedAt?:Date}} msg
+ * @param {{source:'whatsapp'|'email', sender:string, subject?:string, body:string, receivedAt?:Date}} msg
  */
 async function analyse(msg) {
   const text = `${msg.subject || ''}\n${msg.body}`;
@@ -123,21 +133,21 @@ async function analyse(msg) {
   const score = scoreTaskLikelihood(text);
   return {
     score,
-    title: makeTitle(msg.subject, msg.body),
-    description: msg.body.trim().slice(0, 20000),
-    clientId: client.value,
-    teamId: team.value,
-    teamLeadId: team.leadId || null,
+    task_title: makeTitle(msg.subject, msg.body),
+    task_description: msg.body.trim().slice(0, 20000),
+    task_category: guessCategory(text),
+    client_id: client.value,
+    team_id: team.value,
+    team_lead_id: team.leadId || null,
     priority: priority.value,
-    dueDate: deadline.value,
+    due_date: deadline.value ? deadline.value.toISOString().slice(0, 10) : null,
     fields: {
       client: { label: client.label, confidence: client.confidence, via: client.via },
       team: { label: team.label, confidence: team.confidence },
       priority: { value: priority.value, confidence: priority.confidence },
       deadline: { value: deadline.value, confidence: deadline.confidence },
-      taskScore: score,
     },
   };
 }
 
-module.exports = { analyse, scoreTaskLikelihood, extractDeadline, extractPriority };
+module.exports = { analyse, scoreTaskLikelihood, extractDeadline, extractPriority, guessCategory };

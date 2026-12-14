@@ -8,8 +8,8 @@ const { requirePermission } = require('../../middleware/rbac');
 const { PERMISSIONS: P } = require('../../config/permissions');
 const deps = require('../dependencies/dependencies.controller');
 const depV = require('../dependencies/dependencies.validation');
-const blockers = require('../blockers/blockers.controller');
-const blockerV = require('../blockers/blockers.validation');
+const issues = require('../issues/issues.controller');
+const issueV = require('../issues/issues.validation');
 
 const r = Router();
 
@@ -21,6 +21,7 @@ r.patch('/:id', requirePermission(P.TASK_UPDATE), validate(v.update), c.update);
 r.delete('/:id', requirePermission(P.TASK_DELETE), validate(v.byId), c.remove);
 
 r.post('/:id/status', requirePermission(P.TASK_UPDATE), validate(v.changeStatus), c.changeStatus);
+r.get('/:id/status-history', requirePermission(P.TASK_READ), validate(v.byId), c.statusHistory);
 r.get('/:id/history', requirePermission(P.TASK_READ), validate(v.byId), c.history);
 
 r.get('/:id/updates', requirePermission(P.TASK_READ), validate(v.listUpdates), c.listUpdates);
@@ -33,7 +34,7 @@ r.delete('/:id/assignments/:assignmentId', requirePermission(P.TASK_UPDATE), val
 r.get('/:id/dependencies', requirePermission(P.TASK_READ), validate(v.byId), deps.listForTask);
 r.post('/:id/dependencies', requirePermission(P.DEPENDENCY_CREATE), validate(depV.create), deps.create);
 
-r.get('/:id/blockers', requirePermission(P.TASK_READ), validate(v.byId), blockers.listForTask);
-r.post('/:id/blockers', requirePermission(P.BLOCKER_WRITE), validate(blockerV.create), blockers.create);
+r.get('/:id/issues', requirePermission(P.TASK_READ), validate(v.byId), issues.listForTask);
+r.post('/:id/issues', requirePermission(P.BLOCKER_WRITE), validate(issueV.createForTask), issues.createForTask);
 
 module.exports = r;

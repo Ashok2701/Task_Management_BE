@@ -13,6 +13,7 @@ const ROLES = Object.freeze({
   DEPARTMENT_HEAD: 'DEPARTMENT_HEAD',
   MANAGEMENT: 'MANAGEMENT',
   ADMIN: 'ADMIN',
+  SUPER_ADMIN: 'SUPER_ADMIN',
 });
 
 // Higher number = broader authority. Used for "at least" checks.
@@ -22,6 +23,7 @@ const ROLE_RANK = Object.freeze({
   DEPARTMENT_HEAD: 3,
   MANAGEMENT: 4,
   ADMIN: 5,
+  SUPER_ADMIN: 6,
 });
 
 const P = Object.freeze({
@@ -98,9 +100,16 @@ const teamLead = [
 
 const deptHead = [...teamLead, P.PROJECT_WRITE, P.CLIENT_WRITE, P.REPORT_DEPARTMENT, P.TASK_DELETE];
 
-const management = [...deptHead, P.TASK_READ_ALL, P.REPORT_ORG, P.AUDIT_READ];
+// Management: org-wide *visibility* of clients, employees, projects, tasks and reports.
+// No client/project/employee administration – that belongs to Admin.
+const management = [...teamLead, P.TASK_READ_ALL, P.REPORT_DEPARTMENT, P.REPORT_ORG];
 
-const admin = Object.values(P);
+// Admin: runs the directory – employees, teams, clients, projects – and sees all work.
+// Application settings, the audit trail and granting Admin/Super Admin stay with Super Admin.
+const ADMIN_EXCLUDED = new Set([P.SETTINGS_MANAGE, P.AUDIT_READ]);
+const admin = Object.values(P).filter((p) => !ADMIN_EXCLUDED.has(p));
+
+const superAdmin = Object.values(P);
 
 const ROLE_PERMISSIONS = Object.freeze({
   EMPLOYEE: new Set(base),
@@ -108,14 +117,18 @@ const ROLE_PERMISSIONS = Object.freeze({
   DEPARTMENT_HEAD: new Set(deptHead),
   MANAGEMENT: new Set(management),
   ADMIN: new Set(admin),
+  SUPER_ADMIN: new Set(superAdmin),
 });
 
 function hasPermission(role, permission) {
   return ROLE_PERMISSIONS[role]?.has(permission) ?? false;
 }
 
+/** Admin or Super Admin (the roles that administer the whole organisation). */
+const isAdminRole = (role) => role === 'ADMIN' || role === 'SUPER_ADMIN';
+
 function atLeast(role, minRole) {
   return (ROLE_RANK[role] || 0) >= (ROLE_RANK[minRole] || Infinity);
 }
 
-module.exports = { ROLES, ROLE_RANK, PERMISSIONS: P, ROLE_PERMISSIONS, hasPermission, atLeast };
+module.exports = { ROLES, ROLE_RANK, PERMISSIONS: P, ROLE_PERMISSIONS, hasPermission, atLeast, isAdminRole };

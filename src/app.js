@@ -1,5 +1,6 @@
 'use strict';
 
+const { Decimal } = require('@prisma/client/runtime/library');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -16,6 +17,14 @@ function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   app.set('query parser', 'simple');
+  // numeric(…) columns come back as Prisma.Decimal and int8 as BigInt – send plain numbers
+  // (`this[key]` is the raw value before Decimal#toJSON turns it into a string)
+  app.set('json replacer', function replacer(key, value) {
+    const raw = this && key !== '' ? this[key] : value;
+    if (typeof raw === 'bigint') return Number(raw);
+    if (raw && typeof raw === 'object' && Decimal.isDecimal(raw)) return Number(raw);
+    return value;
+  });
 
   app.use(requestContext);
   app.use(helmet());

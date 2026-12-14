@@ -1,24 +1,27 @@
 'use strict';
 
-/** Remove secrets before returning a user to a client. */
-function publicUser(u) {
-  if (!u) return u;
-  // eslint-disable-next-line no-unused-vars
-  const { passwordHash, ...rest } = u;
-  return rest;
-}
+/** Compact employee projection used inside other resources. */
+const employeeMini = { employee_id: true, employee_name: true, employee_code: true, team_id: true };
 
-const userSummarySelect = {
-  id: true,
-  employeeCode: true,
-  name: true,
+/** Directory projection (never includes credentials). */
+const employeeDirectory = {
+  employee_id: true,
+  employee_code: true,
+  employee_name: true,
   email: true,
-  role: true,
-  designation: true,
-  teamId: true,
-  departmentId: true,
+  department_id: true,
+  team_id: true,
+  reporting_manager_id: true,
+  account_status: true,
+  created_at: true,
+  department: { select: { department_id: true, department_name: true } },
+  team: { select: { team_id: true, team_name: true } },
+  reporting_manager: { select: { employee_id: true, employee_name: true } },
+  employee_roles: { select: { role: { select: { role_id: true, role_name: true } } } },
 };
 
-const userMiniSelect = { id: true, name: true, employeeCode: true, teamId: true };
+const teamMini = { team_id: true, team_name: true };
+const clientMini = { client_id: true, client_code: true, client_name: true };
+const projectMini = { project_id: true, project_code: true, project_name: true };
 
-module.exports = { publicUser, userSummarySelect, userMiniSelect };
+module.exports = { employeeMini, employeeDirectory, teamMini, clientMini, projectMini };

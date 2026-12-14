@@ -12,5 +12,6 @@ r.get('/', requirePermission(P.CLIENT_READ), validate(v.list), c.list);
 r.post('/', requirePermission(P.CLIENT_WRITE), validate(v.create), c.create);
 r.get('/:id', requirePermission(P.CLIENT_READ), validate(v.byId), c.get);
 r.patch('/:id', requirePermission(P.CLIENT_WRITE), validate(v.update), c.update);
+r.delete('/:id', requirePermission(P.CLIENT_WRITE), validate(v.byId), c.remove);
 
 module.exports = r;
