@@ -100,9 +100,22 @@ const teamLead = [
 
 const deptHead = [...teamLead, P.PROJECT_WRITE, P.CLIENT_WRITE, P.REPORT_DEPARTMENT, P.TASK_DELETE];
 
-// Management: org-wide *visibility* of clients, employees, projects, tasks and reports.
-// No client/project/employee administration – that belongs to Admin.
-const management = [...teamLead, P.TASK_READ_ALL, P.REPORT_DEPARTMENT, P.REPORT_ORG];
+// Management: like Admin for day-to-day administration – full CRUD on clients, projects, tasks and
+// employees (including activating/deactivating accounts) – plus org-wide reports.
+// Teams/departments, application settings, the audit trail and granting Admin stay with Admin/Super Admin.
+const management = [
+  ...teamLead,
+  P.CLIENT_WRITE,
+  P.PROJECT_WRITE,
+  P.TASK_READ_ALL,
+  P.TASK_DELETE,
+  P.USER_CREATE,
+  P.USER_UPDATE,
+  P.USER_DEACTIVATE,
+  P.USER_CHANGE_ROLE,
+  P.REPORT_DEPARTMENT,
+  P.REPORT_ORG,
+];
 
 // Admin: runs the directory – employees, teams, clients, projects – and sees all work.
 // Application settings, the audit trail and granting Admin/Super Admin stay with Super Admin.

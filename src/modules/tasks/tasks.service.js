@@ -18,7 +18,6 @@ const { withActor } = require('../../utils/db');
 const { fingerprint, similarity } = require('../../utils/text');
 const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeMini, teamMini, clientMini, projectMini } = require('../../utils/sanitize');
-const { isAdminRole } = require('../../config/permissions');
 const { taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, hasFullControl } = require('../../utils/scope');
 const { label } = require('../../utils/enums');
 
@@ -350,9 +349,9 @@ async function list(user, q) {
   return envelope(items.map((t) => ({ ...t, is_overdue: isOverdue(t) })), total, q);
 }
 
-/** Only the creator verifies & completes the main task. Admin/PMO may close administratively. */
+/** Only the creator verifies & completes the main task. Management/Admin/PMO may close administratively. */
 function canClose(user, task) {
-  return isAdminRole(user.role) || task.created_by === user.id;
+  return hasFullControl(user) || task.created_by === user.id;
 }
 
 async function get(user, id) {

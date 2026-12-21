@@ -11,7 +11,7 @@
  * Role summary
  *   SUPER_ADMIN      everything, including settings, audit trail and granting Admin
  *   ADMIN            employees, teams, clients, projects; sees and manages all work
- *   MANAGEMENT       org-wide read of clients, employees, projects, tasks and reports
+ *   MANAGEMENT       sees all work; full CRUD on clients, projects, tasks and employees (incl. activate/deactivate)
  *   DEPARTMENT_HEAD  the teams of their department; can maintain clients and projects
  *   TEAM_LEAD        their own team's tasks, work status and daily updates
  *   EMPLOYEE         their own tasks and the work they are involved in

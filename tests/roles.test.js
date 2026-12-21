@@ -33,12 +33,12 @@ describe('Modules by role (/me/modules)', () => {
     expect(keys(res)).not.toContain('clients');
   });
 
-  test('management sees clients, employees and tasks org-wide, read only', async () => {
+  test('management manages clients, projects, tasks and employees org-wide', async () => {
     const res = await as(org.users.management).get('/api/v1/me/modules');
     expect(res.body.data).toMatchObject({ role: 'MANAGEMENT', scope: 'organisation' });
-    expect(mod(res, 'clients').actions).toEqual(['view']);
-    expect(mod(res, 'employees').actions).toEqual(['view']);
-    expect(mod(res, 'projects').actions).toEqual(['view']);
+    expect(mod(res, 'clients').actions).toEqual(['view', 'create', 'update']);
+    expect(mod(res, 'employees').actions).toEqual(['view', 'create', 'update', 'change_role', 'deactivate']);
+    expect(mod(res, 'projects').actions).toEqual(['view', 'create', 'update']);
     expect(mod(res, 'dashboard').api).toBe('/dashboards/management');
     expect(keys(res)).not.toContain('settings');
     expect(keys(res)).not.toContain('audit');
@@ -68,15 +68,31 @@ describe('Modules by role (/me/modules)', () => {
 });
 
 describe('Role rules enforced by the API', () => {
-  test('management can read clients and employees but not create them', async () => {
-    expect((await as(org.users.management).get('/api/v1/clients')).status).toBe(200);
-    expect((await as(org.users.management).get('/api/v1/employees')).status).toBe(200);
-    expect((await as(org.users.management).post('/api/v1/clients', { client_code: 'M1', client_name: 'Mgmt Client' })).status).toBe(403);
-    const emp = { employee_code: 'M200', employee_name: 'Nope', email: 'nope@test.local' };
-    expect((await as(org.users.management).post('/api/v1/employees', emp)).status).toBe(403);
+  test('management can create, update and delete clients and projects', async () => {
+    const c = await as(org.users.management).post('/api/v1/clients', { client_code: 'M1', client_name: 'Mgmt Client' });
+    expect(c.status).toBe(201);
+    const clientId = c.body.data.client_id;
+    expect((await as(org.users.management).patch(`/api/v1/clients/${clientId}`, { client_name: 'Mgmt Client 2' })).status).toBe(200);
+    const p = await as(org.users.management).post('/api/v1/projects', { project_code: 'M1-P', project_name: 'Mgmt Project', client_id: clientId });
+    expect(p.status).toBe(201);
+    const projectId = p.body.data.project_id;
+    expect((await as(org.users.management).patch(`/api/v1/projects/${projectId}`, { project_name: 'Mgmt Project 2' })).status).toBe(200);
+    expect((await as(org.users.management).del(`/api/v1/projects/${projectId}`)).status).toBeLessThan(300);
+    expect((await as(org.users.management).del(`/api/v1/clients/${clientId}`)).status).toBeLessThan(300);
   });
 
-  test('management sees every task but cannot edit one it is not involved in', async () => {
+  test('management can add, edit, deactivate and reactivate employees but not touch Admin accounts', async () => {
+    const e = await as(org.users.management).post('/api/v1/employees', { employee_code: 'M200', employee_name: 'Mgmt Hire', email: 'mgmt.hire@test.local' });
+    expect(e.status).toBe(201);
+    const id = e.body.data.employee_id;
+    expect((await as(org.users.management).patch(`/api/v1/employees/${id}`, { employee_name: 'Mgmt Hire 2' })).status).toBe(200);
+    expect((await as(org.users.management).patch(`/api/v1/employees/${id}`, { account_status: 'Inactive' })).status).toBe(200);
+    expect((await as(org.users.management).patch(`/api/v1/employees/${id}`, { account_status: 'Active' })).status).toBe(200);
+    expect((await as(org.users.management).del(`/api/v1/employees/${id}`)).status).toBeLessThan(300);
+    expect((await as(org.users.management).patch(`/api/v1/employees/${org.users.opsAdmin.id}`, { employee_name: 'Hijack' })).status).toBe(403);
+  });
+
+  test('management can edit and delete any task', async () => {
     const created = await as(org.users.john).post('/api/v1/tasks', {
       task_title: 'Role scope check task',
       client_id: org.client.client_id,
@@ -86,12 +102,11 @@ describe('Role rules enforced by the API', () => {
     expect(created.status).toBe(201);
     const id = created.body.data.task_id;
     expect((await as(org.users.management).get(`/api/v1/tasks/${id}`)).status).toBe(200);
-    expect((await as(org.users.management).patch(`/api/v1/tasks/${id}`, { task_title: 'Changed by management' })).status).toBe(403);
+    expect((await as(org.users.management).patch(`/api/v1/tasks/${id}`, { task_title: 'Changed by management' })).status).toBe(200);
     // team lead of another team cannot see it; the owning team's lead can
     expect((await as(org.users.x3Lead).get(`/api/v1/tasks/${id}`)).status).toBe(404);
     expect((await as(org.users.fsLead).get(`/api/v1/tasks/${id}`)).status).toBe(200);
-    // admin can edit any task
-    expect((await as(org.users.opsAdmin).patch(`/api/v1/tasks/${id}`, { task_title: 'Changed by admin' })).status).toBe(200);
+    expect((await as(org.users.management).del(`/api/v1/tasks/${id}`)).status).toBeLessThan(300);
   });
 
   test('admin adds employees, clients and projects', async () => {

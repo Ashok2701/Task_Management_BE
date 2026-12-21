@@ -4,9 +4,9 @@
  * Row-level data scoping on tema_nexus tables.
  * req.user: { id, role, teamId, departmentId, managedTeamIds }
  */
-// Management sees everything but only edits work it is involved in; Admin/Super Admin can do both.
+// Management, Admin and Super Admin see and edit every task.
 const FULL_VISIBILITY = new Set(['SUPER_ADMIN', 'ADMIN', 'MANAGEMENT']);
-const FULL_CONTROL = new Set(['SUPER_ADMIN', 'ADMIN']);
+const FULL_CONTROL = new Set(['SUPER_ADMIN', 'ADMIN', 'MANAGEMENT']);
 
 const hasFullVisibility = (user) => FULL_VISIBILITY.has(user.role);
 const hasFullControl = (user) => FULL_CONTROL.has(user.role);
