@@ -4,13 +4,15 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
-const { effectiveRole } = require('../config/roles');
+const { effectiveRole, mapRoleName } = require('../config/roles');
 
 /**
  * Loads the employee behind a token and derives:
  *  role            – effective API role (employee_roles → roles.role_name, plus team leadership)
  *  managedTeamIds  – teams led (teams.team_lead_employee_id) and, for Department Heads,
- *                    every team in their department
+ *                    every team in their department. Managing a team allows changing its work.
+ *  scrumTeamIds    – teams a Scrum Master may see (scrum_master_teams), view-only
+ *  viewTeamIds     – managedTeamIds + scrumTeamIds
  */
 async function loadAuthUser(employeeId) {
   const e = await prisma.employees.findUnique({
@@ -25,6 +27,7 @@ async function loadAuthUser(employeeId) {
       department_id: true,
       employee_credentials: { select: { password_changed_at: true } },
       employee_roles: { select: { role: { select: { role_name: true } } } },
+      scrum_teams: { select: { team_id: true } },
       teams_led: { where: { is_active: true }, select: { team_id: true } },
     },
   });
@@ -36,6 +39,7 @@ async function loadAuthUser(employeeId) {
     const deptTeams = await prisma.teams.findMany({ where: { department_id: e.department_id }, select: { team_id: true } });
     deptTeams.forEach((t) => managed.add(t.team_id));
   }
+  const scrumTeamIds = roleNames.some((n) => mapRoleName(n) === 'SCRUM_MASTER') ? e.scrum_teams.map((t) => t.team_id) : [];
   return {
     id: e.employee_id,
     name: e.employee_name,
@@ -47,6 +51,8 @@ async function loadAuthUser(employeeId) {
     departmentId: e.department_id,
     passwordChangedAt: e.employee_credentials?.password_changed_at || null,
     managedTeamIds: [...managed],
+    scrumTeamIds,
+    viewTeamIds: [...new Set([...managed, ...scrumTeamIds])],
   };
 }
 

@@ -1,0 +1,94 @@
+# Instructions for Lovable
+
+Paste one step at a time into Lovable, together with `openapi.json`. Finish and check a step before starting the next.
+
+## Step 0 – Ground rules (send with every step)
+
+```
+Use the existing TEMA NEXUS REST API described in openapi.json. Do not invent endpoints, fields or mock data.
+- Base URL comes from VITE_API_URL (ends with /api/v1). Send Authorization: Bearer <accessToken>.
+- Keep the access token in memory. On 401 TOKEN_EXPIRED call POST /auth/refresh once and repeat the request. Refresh
+  tokens work only once, so never run two refreshes at the same time.
+- Single records are { data }, lists are { data, meta: { page, pageSize, total, totalPages } }. Always page and filter
+  on the server.
+- Errors are { error: { code, message, details, requestId } }. Show error.message. For 422 show details[].message at
+  the field named in details[].path. Treat 404 as "not found or no access".
+- Send enum identifiers (In_Progress). Take labels from GET /meta/enums.
+- Build the menu from GET /me/modules, and show a create, edit or delete button only if it is in that module's actions.
+- On tasks, show buttons only from task.permissions, and fill the status dropdown only from
+  permissions.allowed_transitions (ask for a reason when requires_reason is true).
+- After every change, reload the affected queries. Disable the submit button while a request is running.
+```
+
+## Step 1 – My day (work logs and daily submission)
+
+```
+Page "My day" with a date picker (not in the future).
+- Load GET /submissions/day?date=YYYY-MM-DD. Show status, total_hours, the submission's six text sections and one row
+  per entry: task (search GET /tasks?view=assigned&bucket=open&q=), update_text, hours_spent, progress_percentage,
+  blockers, next_action.
+- Save with POST /submissions: submission_date, the text sections (at least one is required) and task_updates with ALL
+  rows shown. Send task_update_id for rows that were loaded, and a new UUID in client_entry_id for each new row, created
+  when the row is added, not when saving. A row that is left out is removed from the day.
+- Rows whose submission_id is null were logged on the task page; mark them "from task". Remove such a row with
+  DELETE /tasks/{task_id}/updates/{task_update_id}.
+- Show 409 DAILY_HOURS_EXCEEDED next to the total.
+Team view (roles with submission:review): GET /submissions/status?from&to&team_id with coloured status chips and
+meta.counts as filter tabs. Hours: GET /work-logs/summary?group_by=employee|task|client|project|date.
+On a work entry: "Correct" is PATCH /tasks/{id}/updates/{updateId} with correction_reason; "History" is GET …/history.
+```
+
+## Step 2 – Task page: timeline, comments, transfer, dependencies
+
+```
+- Activity tab: GET /tasks/{id}/timeline?order=desc&page=. Show title, actor, at and text; choose an icon by type.
+  Filter chips use types=comment,work_log,… with the numbers in meta.counts. Do not use /history or /status-history.
+- Comments: GET and POST /tasks/{id}/comments, replies with parent_comment_id (one level). "@" opens
+  GET /tasks/{id}/mentionable?q=; send the chosen ids in mentions. Show is_edited and is_deleted. Use each comment's
+  permissions.can_edit and can_delete.
+- Files: POST /attachments/task/{id} as multipart field "files" (at most 5 files). Download with the
+  Authorization header and save the blob.
+- "Transfer to another team" (can_transfer): team, reason (required), optional new owner from that team, checkbox
+  keep_previous_owner. If the response has still_visible=false, go back to the list.
+- "Ask another team for help" (can_raise_dependency): POST /tasks/{id}/dependencies with dependency_team_id,
+  dependency_description, reason, due_date. Explain in the dialog: transfer gives the task away, a dependency does not.
+- People box: participants.teams and participants.employees with their roles.
+- Status button: POST /tasks/{id}/status. When permissions.blocking_dependencies > 0 say that Completed is not
+  possible until these are closed. Owners who cannot close see "Hand back for verification" (Ready_for_Testing).
+- Reviewer field when can_set_reviewer: PATCH /tasks/{id} { reviewer_id }.
+```
+
+## Step 3 – Queues
+
+```
+Page "My queues": tabs from GET /queues (label and count). Each tab loads the url given in that queue, with page,
+pageSize, sort and include_permissions=true for /tasks urls. Do not calculate counts in the frontend.
+"Claim" button when permissions.can_claim: POST /tasks/{id}/claim. On 409 ALREADY_CLAIMED show the message and reload.
+Team Leads allocate dependencies with POST /dependencies/{id}/accept { allocated_employee_id } and can first
+acknowledge with POST /dependencies/{id}/status { "status": "Acknowledged" }.
+```
+
+## Step 4 – Scrum Master, reminders, leave
+
+```
+- Employees page (Management, Admin): when the employee has the role "Scrum Master", show a team picker:
+  GET and PUT /employees/{id}/scrum-teams { team_ids }.
+- Team form (Admin): department dropdown from GET /departments, preselect the row with is_default=true (ERP), and let
+  the Admin choose another one. Never hard-code a department name or id.
+- Scrum Master dashboard: GET /dashboards/team, GET /submissions/missing, GET /reports/blockers. All read-only.
+- Reminder dialog: choose type (daily_update, overdue_tasks, blocked_tasks, pending_verification, open_dependencies,
+  custom) and team or people. First POST /reminders with dry_run=true and show who will and will not be reminded and
+  why; then send the same body without dry_run. On one task use type "task" with task_id.
+- "Escalate" on a task when can_escalate: POST /tasks/{id}/escalate { reason }.
+- Leave & holidays page: GET /calendar?from&to, POST /calendar, DELETE /calendar/{id}. Only Management and Admin
+  may add a Holiday.
+```
+
+## Step 5 – Reports
+
+```
+Add pages for GET /reports/task-ageing, /blockers, /submission-compliance, /effort and /data-quality (Management,
+Admin). Always send page and pageSize; rows are in data.rows and paging in meta. "Export CSV" repeats the request with
+format=csv, which returns every row. Completion date is completed_at on tasks; filter with completed_from and
+completed_to. Keep the existing dashboards and their drilldown links.
+```

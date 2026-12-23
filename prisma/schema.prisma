@@ -2,7 +2,7 @@
 //
 // The database is the source of truth: this file was produced with `prisma db pull`
 // (relation fields renamed for readability) and is verified to produce an EMPTY
-// diff against db/schema/tema_nexus.sql + db/001_app_auth.sql.
+// diff against db/schema/tema_nexus.sql + db/001, 007 and 008.
 //
 // Never run `prisma migrate dev/deploy` against the shared database. Schema changes
 // go through reviewed SQL files in db/.  Point DATABASE_URL at ...?schema=tema_nexus
@@ -87,18 +87,20 @@ model clients {
 }
 
 model daily_submissions {
-  submission_id     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  employee_id       String    @db.Uuid
-  submission_date   DateTime  @default(dbgenerated("CURRENT_DATE")) @db.Date
-  completed_work    String?
-  work_in_progress  String?
-  new_tasks         String?
-  blockers          String?
-  dependencies      String?
-  plan_for_tomorrow String?
-  submitted_at      DateTime  @default(now()) @db.Timestamptz(6)
-  updated_at        DateTime  @default(now()) @db.Timestamptz(6)
-  employee          employees @relation(fields: [employee_id], references: [employee_id], onUpdate: NoAction)
+  submission_id      String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id        String         @db.Uuid
+  submission_date    DateTime       @default(dbgenerated("CURRENT_DATE")) @db.Date
+  completed_work     String?
+  work_in_progress   String?
+  new_tasks          String?
+  blockers           String?
+  dependencies       String?
+  plan_for_tomorrow  String?
+  submitted_at       DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime       @default(now()) @db.Timestamptz(6)
+  employee           employees      @relation(fields: [employee_id], references: [employee_id], onUpdate: NoAction)
+  first_submitted_at DateTime?      @db.Timestamptz(6)
+  task_updates       task_updates[]
 
   @@unique([employee_id, submission_date])
   @@index([submission_date, employee_id], map: "ix_daily_submissions_date")
@@ -171,13 +173,30 @@ model employees {
   dependencies_allocated     task_dependencies[]          @relation("task_dependencies_allocated_employee_idToemployees")
   dependencies_requested     task_dependencies[]          @relation("task_dependencies_assigned_byToemployees")
   task_status_history        task_status_history[]
-  task_updates               task_updates[]
+  task_updates               task_updates[]               @relation("task_updates_employee")
+  task_planning_updates      task_planning[]
   tasks_assigned_by_me       tasks[]                      @relation("tasks_assigned_byToemployees")
   tasks_assigned             tasks[]                      @relation("tasks_assigned_toToemployees")
   tasks_closed               tasks[]                      @relation("tasks_closed_byToemployees")
   tasks_created              tasks[]                      @relation("tasks_created_byToemployees")
   tasks_tested               tasks[]                      @relation("tasks_tested_byToemployees")
   teams_led                  teams[]                      @relation("teams_team_lead_employee_idToemployees")
+  task_updates_corrected     task_updates[]               @relation("task_updates_updated_by")
+  task_updates_voided        task_updates[]               @relation("task_updates_deleted_by")
+  dependencies_acknowledged  task_dependencies[]          @relation("task_dependencies_acknowledged_by")
+  tasks_to_review            tasks[]                      @relation("tasks_reviewer")
+  task_comments              task_comments[]              @relation("task_comments_author")
+  task_comments_deleted      task_comments[]              @relation("task_comments_deleted_by")
+  comment_mentions           task_comment_mentions[]
+  transfers_made             task_team_transfers[]        @relation("transfers_by")
+  transfers_from             task_team_transfers[]        @relation("transfers_from_employee")
+  transfers_to               task_team_transfers[]        @relation("transfers_to_employee")
+  scrum_teams                scrum_master_teams[]         @relation("scrum_member")
+  scrum_teams_assigned       scrum_master_teams[]         @relation("scrum_assigner")
+  reminders_received         reminder_log[]               @relation("reminder_recipient")
+  reminders_sent             reminder_log[]               @relation("reminder_sender")
+  leave_entries              work_calendar[]              @relation("calendar_employee")
+  calendar_created           work_calendar[]              @relation("calendar_creator")
 
   @@index([reporting_manager_id], map: "ix_employees_manager")
 }
@@ -508,6 +527,10 @@ model task_dependencies {
   assigner               employees?        @relation("task_dependencies_assigned_byToemployees", fields: [assigned_by], references: [employee_id], onUpdate: NoAction)
   dependency_team        teams             @relation(fields: [dependency_team_id], references: [team_id], onUpdate: NoAction)
   main_task              tasks             @relation(fields: [main_task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+  reason                 String?
+  acknowledged_at        DateTime?         @db.Timestamptz(6)
+  acknowledged_by        String?           @db.Uuid
+  acknowledger           employees?        @relation("task_dependencies_acknowledged_by", fields: [acknowledged_by], references: [employee_id], onUpdate: NoAction)
 
   @@index([allocated_employee_id, status], map: "ix_task_dependencies_employee")
   @@index([main_task_id, status], map: "ix_task_dependencies_task_status")
@@ -530,18 +553,35 @@ model task_status_history {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model task_updates {
-  task_update_id      String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  task_id             String      @db.Uuid
-  employee_id         String      @db.Uuid
+  task_update_id      String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id             String             @db.Uuid
+  employee_id         String             @db.Uuid
   update_text         String
-  progress_percentage Decimal?    @db.Decimal(5, 2)
-  hours_spent         Decimal?    @db.Decimal(8, 2)
-  update_source       work_source @default(Manual)
-  created_at          DateTime    @default(now()) @db.Timestamptz(6)
-  employee            employees   @relation(fields: [employee_id], references: [employee_id], onUpdate: NoAction)
-  task                tasks       @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+  progress_percentage Decimal?           @db.Decimal(5, 2)
+  hours_spent         Decimal?           @db.Decimal(8, 2)
+  update_source       work_source        @default(Manual)
+  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  employee            employees          @relation("task_updates_employee", fields: [employee_id], references: [employee_id], onUpdate: NoAction)
+  task                tasks              @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+  work_date           DateTime?          @db.Date
+  entry_type          String             @default("WorkLog") @db.VarChar(20)
+  blockers            String?
+  next_action         String?
+  submission_id       String?            @db.Uuid
+  client_entry_id     String?            @db.Uuid
+  updated_at          DateTime?          @db.Timestamptz(6)
+  updated_by          String?            @db.Uuid
+  deleted_at          DateTime?          @db.Timestamptz(6)
+  deleted_by          String?            @db.Uuid
+  submission          daily_submissions? @relation(fields: [submission_id], references: [submission_id], onUpdate: NoAction)
+  corrector           employees?         @relation("task_updates_updated_by", fields: [updated_by], references: [employee_id], onUpdate: NoAction)
+  voider              employees?         @relation("task_updates_deleted_by", fields: [deleted_by], references: [employee_id], onUpdate: NoAction)
 
+  @@unique([employee_id, client_entry_id], map: "ux_task_updates_client_entry")
   @@index([task_id, created_at(sort: Desc)], map: "ix_task_updates_task_time")
+  @@index([employee_id, work_date], map: "ix_task_updates_employee_date")
+  @@index([work_date], map: "ix_task_updates_work_date")
+  @@index([submission_id], map: "ix_task_updates_submission")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -588,6 +628,7 @@ model tasks {
   task_dependencies          task_dependencies[]
   task_status_history        task_status_history[]
   task_updates               task_updates[]
+  planning                   task_planning?
   assigner                   employees?                   @relation("tasks_assigned_byToemployees", fields: [assigned_by], references: [employee_id], onUpdate: NoAction)
   assignee                   employees?                   @relation("tasks_assigned_toToemployees", fields: [assigned_to], references: [employee_id], onUpdate: NoAction)
   client                     clients?                     @relation(fields: [client_id], references: [client_id], onDelete: Restrict, onUpdate: NoAction)
@@ -596,6 +637,10 @@ model tasks {
   project                    projects?                    @relation(fields: [project_id], references: [project_id], onDelete: Restrict, onUpdate: NoAction)
   team                       teams?                       @relation(fields: [team_id], references: [team_id], onUpdate: NoAction)
   tester                     employees?                   @relation("tasks_tested_byToemployees", fields: [tested_by], references: [employee_id], onUpdate: NoAction)
+  reviewer_id                String?                      @db.Uuid
+  reviewer                   employees?                   @relation("tasks_reviewer", fields: [reviewer_id], references: [employee_id], onUpdate: NoAction)
+  task_comments              task_comments[]
+  task_team_transfers        task_team_transfers[]
 
   @@index([client_id], map: "ix_tasks_client")
   @@index([created_at(sort: Desc)], map: "ix_tasks_created_at")
@@ -603,20 +648,23 @@ model tasks {
 }
 
 model teams {
-  team_id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  department_id         String?             @db.Uuid
-  team_name             String              @unique @db.VarChar(150)
-  team_lead_employee_id String?             @db.Uuid
+  team_id               String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  department_id         String?               @db.Uuid
+  team_name             String                @unique @db.VarChar(150)
+  team_lead_employee_id String?               @db.Uuid
   description           String?
-  is_active             Boolean             @default(true)
-  created_at            DateTime            @default(now()) @db.Timestamptz(6)
-  updated_at            DateTime            @default(now()) @db.Timestamptz(6)
-  members               employees[]         @relation("employees_team_idToteams")
+  is_active             Boolean               @default(true)
+  created_at            DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime              @default(now()) @db.Timestamptz(6)
+  members               employees[]           @relation("employees_team_idToteams")
   task_assignments      task_assignments[]
   task_dependencies     task_dependencies[]
   tasks                 tasks[]
-  team_lead             employees?          @relation("teams_team_lead_employee_idToemployees", fields: [team_lead_employee_id], references: [employee_id], onUpdate: NoAction, map: "fk_team_lead")
-  department            departments?        @relation(fields: [department_id], references: [department_id], onDelete: Restrict, onUpdate: NoAction)
+  team_lead             employees?            @relation("teams_team_lead_employee_idToemployees", fields: [team_lead_employee_id], references: [employee_id], onUpdate: NoAction, map: "fk_team_lead")
+  department            departments?          @relation(fields: [department_id], references: [department_id], onDelete: Restrict, onUpdate: NoAction)
+  transfers_out         task_team_transfers[] @relation("transfers_from_team")
+  transfers_in          task_team_transfers[] @relation("transfers_to_team")
+  scrum_masters         scrum_master_teams[]
 }
 
 model employee_credentials {
@@ -643,6 +691,109 @@ model refresh_tokens {
   employee    employees @relation(fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([employee_id], map: "ix_refresh_tokens_employee")
+}
+
+/// Added by db/008_work_management.sql – each move of a task to another team, with the reason.
+model task_team_transfers {
+  transfer_id      String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id          String     @db.Uuid
+  from_team_id     String?    @db.Uuid
+  to_team_id       String?    @db.Uuid
+  from_employee_id String?    @db.Uuid
+  to_employee_id   String?    @db.Uuid
+  reason           String
+  transferred_by   String?    @db.Uuid
+  transferred_at   DateTime   @default(now()) @db.Timestamptz(6)
+  task             tasks      @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+  from_team        teams?     @relation("transfers_from_team", fields: [from_team_id], references: [team_id], onUpdate: NoAction)
+  to_team          teams?     @relation("transfers_to_team", fields: [to_team_id], references: [team_id], onUpdate: NoAction)
+  from_employee    employees? @relation("transfers_from_employee", fields: [from_employee_id], references: [employee_id], onUpdate: NoAction)
+  to_employee      employees? @relation("transfers_to_employee", fields: [to_employee_id], references: [employee_id], onUpdate: NoAction)
+  transferrer      employees? @relation("transfers_by", fields: [transferred_by], references: [employee_id], onUpdate: NoAction)
+
+  @@index([task_id, transferred_at], map: "ix_task_transfers_task")
+}
+
+/// Added by db/008_work_management.sql – task discussion (one level of replies).
+model task_comments {
+  comment_id        String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id           String                  @db.Uuid
+  parent_comment_id String?                 @db.Uuid
+  employee_id       String                  @db.Uuid
+  comment_text      String
+  created_at        DateTime                @default(now()) @db.Timestamptz(6)
+  edited_at         DateTime?               @db.Timestamptz(6)
+  deleted_at        DateTime?               @db.Timestamptz(6)
+  deleted_by        String?                 @db.Uuid
+  task              tasks                   @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+  parent            task_comments?          @relation("comment_replies", fields: [parent_comment_id], references: [comment_id], onDelete: Cascade, onUpdate: NoAction)
+  replies           task_comments[]         @relation("comment_replies")
+  author            employees               @relation("task_comments_author", fields: [employee_id], references: [employee_id], onUpdate: NoAction)
+  deleter           employees?              @relation("task_comments_deleted_by", fields: [deleted_by], references: [employee_id], onUpdate: NoAction)
+  mentions          task_comment_mentions[]
+
+  @@index([task_id, created_at], map: "ix_task_comments_task")
+  @@index([parent_comment_id], map: "ix_task_comments_parent")
+}
+
+model task_comment_mentions {
+  comment_id  String        @db.Uuid
+  employee_id String        @db.Uuid
+  comment     task_comments @relation(fields: [comment_id], references: [comment_id], onDelete: Cascade, onUpdate: NoAction)
+  employee    employees     @relation(fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([comment_id, employee_id])
+  @@index([employee_id], map: "ix_task_comment_mentions_employee")
+}
+
+/// Added by db/008_work_management.sql – the teams a Scrum Master may see.
+model scrum_master_teams {
+  employee_id String     @db.Uuid
+  team_id     String     @db.Uuid
+  assigned_by String?    @db.Uuid
+  assigned_at DateTime   @default(now()) @db.Timestamptz(6)
+  employee    employees  @relation("scrum_member", fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
+  team        teams      @relation(fields: [team_id], references: [team_id], onDelete: Cascade, onUpdate: NoAction)
+  assigner    employees? @relation("scrum_assigner", fields: [assigned_by], references: [employee_id], onUpdate: NoAction)
+
+  @@id([employee_id, team_id])
+  @@index([team_id], map: "ix_scrum_master_teams_team")
+}
+
+/// Added by db/008_work_management.sql – reminders sent; dedupe_key prevents repeats.
+model reminder_log {
+  reminder_id   String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dedupe_key    String     @unique @db.VarChar(300)
+  reminder_type String     @db.VarChar(40)
+  recipient_id  String     @db.Uuid
+  entity_type   String?    @db.VarChar(60)
+  entity_id     String?    @db.Uuid
+  reminder_date DateTime   @db.Date
+  message       String?
+  sent_by       String?    @db.Uuid
+  sent_at       DateTime   @default(now()) @db.Timestamptz(6)
+  recipient     employees  @relation("reminder_recipient", fields: [recipient_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
+  sender        employees? @relation("reminder_sender", fields: [sent_by], references: [employee_id], onUpdate: NoAction)
+
+  @@index([sent_at(sort: Desc)], map: "ix_reminder_log_sent")
+  @@index([recipient_id, sent_at(sort: Desc)], map: "ix_reminder_log_recipient")
+}
+
+/// Added by db/008_work_management.sql – company holidays (no employee) and approved leave.
+model work_calendar {
+  calendar_id String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entry_type  String     @db.VarChar(20)
+  employee_id String?    @db.Uuid
+  date_from   DateTime   @db.Date
+  date_to     DateTime   @db.Date
+  title       String     @db.VarChar(200)
+  created_by  String?    @db.Uuid
+  created_at  DateTime   @default(now()) @db.Timestamptz(6)
+  employee    employees? @relation("calendar_employee", fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
+  creator     employees? @relation("calendar_creator", fields: [created_by], references: [employee_id], onUpdate: NoAction)
+
+  @@index([date_from, date_to], map: "ix_work_calendar_dates")
+  @@index([employee_id], map: "ix_work_calendar_employee")
 }
 
 enum account_status {
@@ -727,4 +878,20 @@ enum work_source {
   Call
   Meeting
   Import
+}
+
+/// Added by db/007_task_planning.sql – estimate, remaining effort, expected completion and next action per task.
+model task_planning {
+  task_id                  String     @id @db.Uuid
+  estimated_hours          Decimal?   @db.Decimal(8, 2)
+  remaining_hours          Decimal?   @db.Decimal(8, 2)
+  expected_completion_date DateTime?  @db.Date
+  next_action              String?
+  updated_by               String?    @db.Uuid
+  created_at               DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime   @default(now()) @db.Timestamptz(6)
+  task                     tasks      @relation(fields: [task_id], references: [task_id], onDelete: Cascade, onUpdate: NoAction)
+  updater                  employees? @relation(fields: [updated_by], references: [employee_id], onUpdate: NoAction)
+
+  @@index([expected_completion_date], map: "ix_task_planning_expected")
 }

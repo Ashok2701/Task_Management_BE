@@ -11,6 +11,7 @@
 const { z } = require('zod');
 const pkg = require('../../package.json');
 const config = require('../config');
+const captured = require('./examples.json'); // real requests and responses, see scripts/export-examples.js
 
 const V = {
   auth: require('../modules/auth/auth.validation'),
@@ -21,6 +22,10 @@ const V = {
   tasks: require('../modules/tasks/tasks.validation'),
   deps: require('../modules/dependencies/dependencies.validation'),
   issues: require('../modules/issues/issues.validation'),
+  worklogs: require('../modules/worklogs/worklogs.validation'),
+  talk: require('../modules/tasks/discussion.validation'),
+  reminders: require('../modules/reminders/reminders.validation'),
+  calendar: require('../modules/calendar/calendar.validation'),
   subs: require('../modules/submissions/submissions.validation'),
   meetings: require('../modules/meetings/meetings.validation'),
   calls: require('../modules/calls/calls.validation'),
@@ -79,6 +84,8 @@ const R = [
   ['get', '/auth/me', 'Auth', 'Current employee, role, managed teams, permissions and modules', {}],
   ['get', '/me/modules', 'Auth', 'Modules the frontend should load for this employee: path, scope (own/team/department/organisation) and allowed actions', {}],
   ['post', '/auth/change-password', 'Auth', 'Change own password (invalidates existing tokens)', { v: V.auth.changePassword, ok: 204 }],
+  ['get', '/meta/task-lifecycle', 'Auth', 'Task statuses, allowed transitions, who may set each one and which need a reason', {}],
+  ['get', '/meta/role-permissions', 'Auth', 'Role and permission matrix: permissions, data scope and modules per role', {}],
   ['get', '/meta/enums', 'Auth', 'Enum values with display labels ("In_Progress" → "In Progress")', {}],
 
   // Directory
@@ -88,14 +95,16 @@ const R = [
   ['patch', '/employees/{id}', 'Directory', 'Update employee', { v: V.users.update, perm: 'Admin: any field. Others: own employee_name only.' }],
   ['delete', '/employees/{id}', 'Directory', 'Soft-delete employee (sets deleted_at, revokes sessions)', { v: V.users.byId, perm: 'user:deactivate (Admin)', ok: 204 }],
   ['put', '/employees/{id}/roles', 'Directory', 'Replace employee roles (tema_nexus.roles ids)', { v: V.users.setRoles, perm: 'user:change_role (Admin, audited)' }],
+  ['get', '/employees/{id}/scrum-teams', 'Directory', 'Teams a Scrum Master may view', { v: V.users.byId, perm: 'user:change_role (Management, Admin)' }],
+  ['put', '/employees/{id}/scrum-teams', 'Directory', 'Replace the teams a Scrum Master may view', { v: V.users.setScrumTeams, perm: 'user:change_role (Management, Admin); never your own', desc: 'Only has effect while the employee holds the Scrum Master role.' }],
   ['post', '/employees/{id}/password', 'Directory', 'Set / reset an employee login password', { v: V.users.setPassword, perm: 'user:update (Admin)', ok: 204 }],
   ['get', '/roles', 'Directory', 'Roles with the API role each maps to', {}],
   ['get', '/teams', 'Directory', 'List teams', { v: V.org.listQuery }],
-  ['post', '/teams', 'Directory', 'Create team', { v: V.org.createTeam, perm: 'org:manage (Admin)', ok: 201 }],
+  ['post', '/teams', 'Directory', 'Create team', { v: V.org.createTeam, desc: 'Without department_id (or with null) the team gets the default department, ERP. Any other active department can be chosen.', perm: 'org:manage (Admin)', ok: 201 }],
   ['get', '/teams/{id}', 'Directory', 'Team with lead and members', { v: V.org.byId }],
   ['patch', '/teams/{id}', 'Directory', 'Update team / set Team Lead', { v: V.org.updateTeam, perm: 'org:manage (Admin)' }],
   ['post', '/teams/{id}/members', 'Directory', 'Move employees into team', { v: V.org.members, perm: 'org:manage (Admin)' }],
-  ['get', '/departments', 'Directory', 'List departments with teams', { v: V.org.listQuery }],
+  ['get', '/departments', 'Directory', 'List departments with teams', { v: V.org.listQuery, desc: 'is_default marks the department to preselect for a new team.' }],
   ['post', '/departments', 'Directory', 'Create department', { v: V.org.createDepartment, perm: 'org:manage (Admin)', ok: 201 }],
   ['patch', '/departments/{id}', 'Directory', 'Update department', { v: V.org.updateDepartment, perm: 'org:manage (Admin)' }],
 
@@ -115,17 +124,26 @@ const R = [
   ['delete', '/projects/{id}/milestones/{milestoneId}', 'Projects', 'Delete milestone', { v: V.projects.milestoneParams, ok: 204 }],
 
   // Tasks
-  ['get', '/tasks', 'Tasks', 'List / search tasks visible to you', { v: V.tasks.list, desc: 'view=assigned|created|team|dependencies|verification. Enum filters accept identifiers or labels, comma separated.' }],
+  ['get', '/tasks', 'Tasks', 'List / search tasks visible to you', { v: V.tasks.list, desc: 'view=assigned|created|team|team_open|team_unassigned|claimable|dependencies|incoming_dependencies|verification. include_permissions=true adds the task-level permissions to every row. completed_from / completed_to filter on the completion date (completed_at); sort=closed_at sorts by it. Enum filters accept identifiers or labels, comma separated. Dashboard drill-down: bucket=all|open|completed|in_progress|new|on_hold|blocked|overdue plus team_id / client_id / project_id / department_id / assigned_to lists exactly the tasks behind a dashboard count (each dashboard row carries task_filter and drilldown). Each task has latest_update, overdue_days, days_since_last_update, planning and expected_completion_date.' }],
   ['post', '/tasks', 'Tasks', 'Create a main task', { v: V.tasks.create, ok: 201, example: 'task', desc: 'One main task per work item: likely duplicates return 409 DUPLICATE_SUSPECTED with candidates. Resubmit with confirm_duplicate=true only after checking. task_number comes from the database sequence.' }],
   ['post', '/tasks/check-duplicates', 'Tasks', 'Preview duplicate candidates', { v: V.tasks.checkDuplicates }],
   ['get', '/tasks/{id}', 'Tasks', 'Task detail (assignments, dependencies, open issues, attachments, recent updates, permissions)', { v: V.tasks.byId }],
   ['patch', '/tasks/{id}', 'Tasks', 'Update task fields (audited)', { v: V.tasks.update }],
   ['delete', '/tasks/{id}', 'Tasks', 'Soft-delete task', { v: V.tasks.byId, perm: 'task:delete (Department Head+)', ok: 204 }],
-  ['post', '/tasks/{id}/status', 'Tasks', 'Change status / verify & close / reopen', { v: V.tasks.changeStatus, desc: 'Completed only by the creator (or Admin) and only with no open dependencies (409 TASK_HAS_OPEN_ITEMS). Assignees hand back with Ready_for_Testing. Blocked needs blocker_reason. Reopening a closed task → Reopened. History is written by the database trigger.' }],
+  ['post', '/tasks/{id}/status', 'Tasks', 'Change status / verify & close / reopen', { v: V.tasks.changeStatus, desc: 'Only the transitions in GET /meta/task-lifecycle are accepted (409 INVALID_TRANSITION); permissions.allowed_transitions on the task lists those open to you. Completed only by the creator, the reviewer, Management or Admin, and only with no open dependencies (409 TASK_HAS_OPEN_ITEMS). Assignees hand back with Ready_for_Testing. Blocked needs blocker_reason. Reopening a closed task → Reopened. History is written by the database trigger.' }],
   ['get', '/tasks/{id}/status-history', 'Tasks', 'Status history (task_status_history)', { v: V.tasks.byId }],
-  ['get', '/tasks/{id}/history', 'Tasks', 'Full timeline: status changes, updates, audited edits', { v: V.tasks.byId }],
-  ['get', '/tasks/{id}/updates', 'Tasks', 'Task updates', { v: V.tasks.listUpdates }],
-  ['post', '/tasks/{id}/updates', 'Tasks', 'Add an update (optionally progress % and hours)', { v: V.tasks.addUpdate, ok: 201 }],
+  ['get', '/tasks/{id}/history', 'Tasks', 'Raw history: status changes, updates, audited edits (kept for existing screens; new screens use /timeline)', { v: V.tasks.byId }],
+  ['put', '/tasks/{id}/planning', 'Tasks', 'Set estimate, remaining hours, expected completion date and next action', { v: V.tasks.planning }],
+  ['get', '/tasks/{id}/timeline', 'Collaboration', 'One chronological timeline: creation, assignments, transfers, dependencies, status, work, comments, files, verification', { v: V.talk.timeline, desc: 'Every entry has { id, type, event, at, actor, title, text, data }. types filters by a comma separated list; meta.counts has the number per type.' }],
+  ['get', '/tasks/{id}/comments', 'Collaboration', 'Comments with their replies', { v: V.talk.list }],
+  ['post', '/tasks/{id}/comments', 'Collaboration', 'Comment or reply (parent_comment_id), with mentions', { v: V.talk.create, ok: 201, perm: 'Everyone who can see the task', desc: 'mentions holds employee ids. People who cannot see the task are refused (400), so a mention never reveals a task.' }],
+  ['patch', '/tasks/{id}/comments/{commentId}', 'Collaboration', 'Edit your own comment', { v: V.talk.update, perm: 'Author' }],
+  ['delete', '/tasks/{id}/comments/{commentId}', 'Collaboration', 'Delete a comment (its place in the thread stays)', { v: V.talk.byId, ok: 204, perm: 'Author, Management, Admin' }],
+  ['get', '/tasks/{id}/mentionable', 'Collaboration', 'Employees to offer after typing @', { v: V.talk.mentionable }],
+  ['post', '/tasks/{id}/transfer', 'Collaboration', 'Transfer the task to another team', { v: V.tasks.transfer, perm: 'Task owner, creator, Team Lead of the task team, Management, Admin', desc: 'task_id, task_number, creator and history stay. Without assigned_to the task waits unassigned for the receiving Team Lead, who is notified. keep_previous_owner=true keeps the old owner as contributor. If you can no longer see the task afterwards the answer has still_visible=false.' }],
+  ['get', '/tasks/{id}/transfers', 'Collaboration', 'Transfer history', { v: V.tasks.byId }],
+  ['post', '/tasks/{id}/claim', 'Queues', 'Take an unassigned task of your own team', { v: V.tasks.byId, desc: '409 ALREADY_CLAIMED when someone else was faster. Switched off with setting task.claimEnabled.' }],
+  ['post', '/tasks/{id}/escalate', 'Reminders', 'Escalate to the Team Lead, the assignee\'s manager and the project manager', { v: V.reminders.escalate, perm: 'permissions.can_escalate on the task', desc: 'Once per person, task and day (409 ALREADY_ESCALATED).' }],
   ['get', '/tasks/{id}/assignments', 'Tasks', 'Assignment history', { v: V.tasks.byId }],
   ['post', '/tasks/{id}/assign', 'Tasks', 'Assign owner (primary) or add contributor', { v: V.tasks.assign, perm: 'Team Lead of the task team, creator, or Management/Admin', ok: 201 }],
   ['delete', '/tasks/{id}/assignments/{assignmentId}', 'Tasks', 'End an assignment', { v: V.tasks.endAssignment, ok: 204 }],
@@ -149,11 +167,30 @@ const R = [
   ['get', '/tasks/{id}/issues', 'Issues', 'Issues on a task', { v: V.tasks.byId }],
   ['post', '/tasks/{id}/issues', 'Issues', 'Raise an issue on a task (block_task=true flags the task blocked)', { v: V.issues.createForTask, ok: 201 }],
 
+  // Queues, work logs
+  ['get', '/queues', 'Queues', 'All task queues of the signed-in employee with their counts and the request that lists each one', {}],
+  ['get', '/tasks/{id}/updates', 'Work logs', 'Work entries and system notes of a task', { v: V.worklogs.listForTask, desc: 'work_logs_only=true leaves out system notes.' }],
+  ['post', '/tasks/{id}/updates', 'Work logs', 'Add a work entry', { v: V.worklogs.add, ok: 201, desc: 'work_date defaults to today. Send a new client_entry_id (UUID) per form: repeating the request returns the first entry instead of adding a second. An employee cannot exceed 24 hours a day (409 DAILY_HOURS_EXCEEDED).' }],
+  ['patch', '/tasks/{id}/updates/{updateId}', 'Work logs', 'Correct a work entry (before and after are kept)', { v: V.worklogs.correct, perm: 'Author within worklog.correctionWindowDays; their Team Lead, Management, Admin' }],
+  ['delete', '/tasks/{id}/updates/{updateId}', 'Work logs', 'Void a work entry (kept, but no longer counted)', { v: V.worklogs.voidEntry, ok: 204, perm: 'As for corrections' }],
+  ['get', '/tasks/{id}/updates/{updateId}/history', 'Work logs', 'Corrections of a work entry', { v: V.worklogs.corrections }],
+  ['get', '/work-logs', 'Work logs', 'Work entries across tasks: own, and those of your teams', { v: V.worklogs.list, desc: 'from / to filter on work_date. meta.total_hours is the sum over all pages.' }],
+  ['get', '/work-logs/summary', 'Work logs', 'Hours per employee, team, task, client, project or day', { v: V.worklogs.summary }],
+
   // Daily submissions
-  ['post', '/submissions', 'Daily submissions', 'Submit (or replace) the daily work submission', { v: V.subs.upsert, ok: 201, desc: 'One per employee per day. Optional task_updates are written to each task in the same call.' }],
+  ['post', '/submissions', 'Daily submissions', 'Submit (or replace) the daily work submission', { v: V.subs.upsert, ok: 201, desc: 'One per employee per day; sending the day again edits it. task_updates holds the work entries of the day and is saved to the same table as POST /tasks/{id}/updates, so hours count once. By default the list replaces the entries of this submission: changed lines are corrected, missing lines are voided, and work logged from the task page is recognised and never removed. task_updates_mode=append only adds. Without task_updates, or with an empty list, only the summary changes; to remove all entries send [] with task_updates_mode=replace.' }],
   ['get', '/submissions', 'Daily submissions', 'List submissions (own; Team Leads: their teams)', { v: V.subs.list }],
-  ['get', '/submissions/missing', 'Daily submissions', 'Employees without a submission for a date', { v: V.subs.missing, perm: 'submission:review (Team Lead+)' }],
-  ['get', '/submissions/{id}', 'Daily submissions', 'Get submission', { v: V.subs.byId }],
+  ['get', '/submissions/missing', 'Daily submissions', 'Employees without a submission for a date', { v: V.subs.missing, perm: 'submission:review (Scrum Master, Team Lead and above)', desc: 'People on approved leave are listed under on_leave.' }],
+  ['get', '/submissions/{id}', 'Daily submissions', 'Get submission with the work entries of the day', { v: V.subs.byId }],
+  ['get', '/submissions/day', 'Daily submissions', 'One day: submission (or null), work entries, total hours and status', { v: V.subs.day, desc: 'Defaults to today and yourself.' }],
+  ['get', '/submissions/status', 'Daily submissions', 'Status per employee and day', { v: V.subs.status, desc: 'Submitted, Late, InProgress (work logged, day not submitted), Pending (today), Missing, OnLeave, Holiday, NonWorkingDay. meta.counts has the totals. At most 92 days.' }],
+
+  // Reminders & calendar
+  ['post', '/reminders', 'Reminders', 'Remind one person, a team or all your teams', { v: V.reminders.send, perm: 'reminder:send (Scrum Master, Team Lead, Department Head, Management, Admin), own teams only', desc: 'The same reminder reaches a person once a day, whoever sends it. skipped gives a reason per person: ALREADY_SUBMITTED, ON_LEAVE, NON_WORKING_DAY, ALREADY_REMINDED, OUT_OF_SCOPE, INACTIVE, NOT_EXPECTED. dry_run=true previews without sending.' }],
+  ['get', '/reminders', 'Reminders', 'Reminders sent', { v: V.reminders.list, perm: 'reminder:send' }],
+  ['get', '/calendar', 'Calendar', 'Holidays, and leave of the people you can see', { v: V.calendar.list }],
+  ['post', '/calendar', 'Calendar', 'Add a holiday or approved leave', { v: V.calendar.create, ok: 201, perm: 'Leave: Team Lead of the employee, Management, Admin. Holidays: Management, Admin' }],
+  ['delete', '/calendar/{id}', 'Calendar', 'Remove a holiday or leave', { v: V.calendar.byId, ok: 204, perm: 'As for adding' }],
 
   // Meetings & calls
   ['get', '/meetings', 'Meetings', 'List meetings', { v: V.meetings.list }],
@@ -195,10 +232,19 @@ const R = [
   ['get', '/dashboards/management', 'Reports', 'Management dashboard (vw_management_dashboard_summary and friends)', { perm: 'report:org (Management/Admin)' }],
   ['get', '/reports/tasks', 'Reports', 'Task report grouped by team/client/project/assignee/status/priority/category/source', { v: V.reports.taskReport }],
   ['get', '/reports/dependencies', 'Reports', 'Dependency report per receiving team', { v: V.reports.dependencyReport }],
-  ['get', '/reports/submissions', 'Reports', 'Daily submission compliance', { v: V.reports.submissionReport }],
-  ['get', '/reports/daily-updates', 'Reports', 'Daily work updates (vw_daily_work_updates)', { v: V.reports.dailyUpdates }],
+  ['get', '/reports/submissions', 'Reports', 'Days submitted and hours per employee (calendar days; see submission-compliance for working days)', { v: V.reports.submissionReport }],
+  ['get', '/reports/daily-updates', 'Reports', 'Daily work updates with hours by work date', { v: V.reports.dailyUpdates }],
   ['get', '/reports/employee-summary', 'Reports', 'Per-employee task summary (vw_employee_task_summary)', { v: V.reports.teamScoped }],
   ['get', '/reports/task-history', 'Reports', 'Creation / closure / status history (vw_task_creation_closure_history)', { v: V.reports.taskHistory }],
+  ['get', '/dashboards/department', 'Reports', 'Department dashboard: teams per department with clickable counts; Management also gets teams without a department', { v: V.reports.department, perm: 'report:department (own department) / report:org' }],
+  ['get', '/reports/trends', 'Reports', 'Day-by-day activity: tasks created and completed, daily submissions, task updates, hours', { v: V.reports.trends }],
+  ['get', '/reports/workload', 'Reports', 'Estimated remaining effort and open work per employee', { v: V.reports.workload }],
+  ['get', '/reports/client-standup', 'Reports', 'Client-wise daily standup summary for one day', { v: V.reports.clientStandup }],
+  ['get', '/reports/task-ageing', 'Reports', 'Age of open tasks, days in the current status and days since the last work', { v: V.reports.taskAgeing }],
+  ['get', '/reports/blockers', 'Reports', 'Blocked tasks, open dependencies and open issues, oldest first', { v: V.reports.blockers }],
+  ['get', '/reports/submission-compliance', 'Reports', 'Expected, on-time, late and missing daily submissions per employee', { v: V.reports.submissionCompliance, desc: 'Weekly days off, holidays and leave are not expected.' }],
+  ['get', '/reports/effort', 'Reports', 'Estimated, actual and remaining hours per task, client, project, team or assignee', { v: V.reports.effort }],
+  ['get', '/reports/data-quality', 'Reports', 'Missing or inconsistent master data', { v: V.reports.orgOnly, perm: 'report:org' }],
   ['get', '/reports/client-summary', 'Reports', 'Client task summary (vw_client_task_summary)', { v: V.reports.orgOnly, perm: 'report:org' }],
   ['get', '/reports/project-progress', 'Reports', 'Project progress (vw_project_progress)', { v: V.reports.orgOnly, perm: 'report:org' }],
 
@@ -215,9 +261,9 @@ const R = [
   ['post', '/integrations/email/inbound', 'Intake', 'Inbound email webhook (HMAC X-Signature + X-Timestamp)', { auth: false }],
 
   // Admin
-  ['get', '/audit-logs', 'Admin', 'Audit log', { perm: 'audit:read (Management/Admin)' }],
-  ['get', '/settings', 'Admin', 'Application settings', { perm: 'settings:manage (Admin)' }],
-  ['put', '/settings/{key}', 'Admin', 'Update a whitelisted setting', { v: settingKey, perm: 'settings:manage (Admin)' }],
+  ['get', '/audit-logs', 'Admin', 'Audit log', { perm: 'audit:read (Super Admin)' }],
+  ['get', '/settings', 'Admin', 'Application settings', { perm: 'settings:manage (Super Admin)' }],
+  ['put', '/settings/{key}', 'Admin', 'Update a whitelisted setting', { v: settingKey, perm: 'settings:manage (Super Admin)' }],
 ];
 
 const EXAMPLES = {
@@ -227,7 +273,7 @@ const EXAMPLES = {
     tokenType: 'Bearer',
     expiresIn: '15m',
     refreshTokenExpiresAt: '2026-12-16T09:00:00.000Z',
-    employee: { employee_id: 'uuid', employee_name: 'John Doe', email: 'john@tema.local', team: { team_id: 'uuid', team_name: 'Full Stack' } },
+    employee: { employee_id: 'uuid', employee_name: 'John Doe', email: 'john@tema-systems.com', team: { team_id: 'uuid', team_name: 'Full Stack' } },
     role: 'EMPLOYEE',
     managed_team_ids: [],
     permissions: ['task:read', 'task:create', '…'],
@@ -280,8 +326,9 @@ function build() {
       responses: {},
     };
     if (o.auth === false) op.security = [];
+    const sample = captured[`${method.toUpperCase()} ${p}`];
     if (o.v?.body) {
-      op.requestBody = { required: true, content: { 'application/json': { schema: toSchema(o.v.body) } } };
+      op.requestBody = { required: true, content: { 'application/json': { schema: toSchema(o.v.body), ...(sample?.request ? { example: sample.request } : {}) } } };
     }
     if (o.multipart) {
       op.requestBody = {
@@ -302,7 +349,7 @@ function build() {
             content: {
               [o.produces || 'application/json']: o.produces
                 ? { schema: { type: 'string' } }
-                : { schema: { type: 'object' }, ...(o.example ? { example: EXAMPLES[o.example] } : {}) },
+                : { schema: { type: 'object' }, ...(sample ? { example: sample.response } : o.example ? { example: EXAMPLES[o.example] } : {}) },
             },
           };
     if (o.v) op.responses[422] = ERR('Validation error');
@@ -329,9 +376,9 @@ function build() {
         '',
         '**Auth:** `Authorization: Bearer <accessToken>` from `POST /auth/login`. Access tokens are short-lived; refresh with `POST /auth/refresh` (rotating, single-use refresh tokens).',
         '',
-        '**Roles:** EMPLOYEE, TEAM_LEAD, DEPARTMENT_HEAD, MANAGEMENT, ADMIN, SUPER_ADMIN. GET /me/modules lists the modules for the signed-in role. Data is scoped per role; records you cannot see return 404.',
+        '**Roles:** EMPLOYEE, SCRUM_MASTER, TEAM_LEAD, DEPARTMENT_HEAD, MANAGEMENT, ADMIN, SUPER_ADMIN. GET /me/modules lists the modules for the signed-in role. Data is scoped per role; records you cannot see return 404.',
         '',
-        '**Pagination:** list endpoints accept `page` & `pageSize` (≤100) and return `{ data, meta: { page, pageSize, total, totalPages } }`.',
+        '**Pagination:** list endpoints accept `page` & `pageSize` (≤100) and return `{ data, meta: { page, pageSize, total, totalPages } }`. Reports return every row unless `page` is given.',
         '',
         '**Errors:** every error uses the `Error` schema: `{ error: { code, message, details?, requestId } }`.',
       ].join('\n'),
@@ -356,7 +403,7 @@ function build() {
               properties: {
                 code: {
                   type: 'string',
-                  examples: ['VALIDATION_ERROR', 'UNAUTHORIZED', 'TOKEN_EXPIRED', 'FORBIDDEN', 'NOT_FOUND', 'DUPLICATE_SUSPECTED', 'TASK_HAS_OPEN_ITEMS', 'RATE_LIMITED'],
+                  examples: ['VALIDATION_ERROR', 'UNAUTHORIZED', 'TOKEN_EXPIRED', 'FORBIDDEN', 'NOT_FOUND', 'DUPLICATE_SUSPECTED', 'TASK_HAS_OPEN_ITEMS', 'INVALID_TRANSITION', 'ALREADY_CLAIMED', 'CONCURRENT_CHANGE', 'DAILY_HOURS_EXCEEDED', 'ENTRY_VOIDED', 'ALREADY_ESCALATED', 'RATE_LIMITED'],
                 },
                 message: { type: 'string' },
                 details: {},

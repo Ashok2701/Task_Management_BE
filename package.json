@@ -11,6 +11,7 @@
     "db:studio": "prisma studio",
     "test": "jest --runInBand",
     "test:coverage": "jest --runInBand --coverage",
+    "docs:examples": "node scripts/export-examples.js",
     "docs:export": "node scripts/export-openapi.js && node scripts/export-api-md.js",
     "worker": "node src/jobs/worker.js",
     "db:check": "node scripts/db-check.js",

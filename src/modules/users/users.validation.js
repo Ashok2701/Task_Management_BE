@@ -5,7 +5,7 @@ const { password } = require('../auth/auth.validation');
 const { paginationQuery } = require('../../utils/pagination');
 const { zEnum } = require('../../utils/enums');
 
-const apiRole = z.enum(['EMPLOYEE', 'TEAM_LEAD', 'DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN', 'SUPER_ADMIN']);
+const apiRole = z.enum(['EMPLOYEE', 'SCRUM_MASTER', 'TEAM_LEAD', 'DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN', 'SUPER_ADMIN']);
 
 module.exports = {
   list: {
@@ -45,6 +45,7 @@ module.exports = {
       .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
   },
   setRoles: { params: idParam, body: z.object({ role_ids: z.array(id).max(20) }) },
+  setScrumTeams: { params: idParam, body: z.object({ team_ids: z.array(id).max(200) }) },
   setPassword: { params: idParam, body: z.object({ newPassword: password }) },
   apiRole,
 };

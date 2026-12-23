@@ -14,6 +14,8 @@ employees.get('/:id', requirePermission(P.USER_READ), validate(v.byId), c.get);
 employees.patch('/:id', validate(v.update), c.update); // admin, or self (name only) – enforced in service
 employees.delete('/:id', requirePermission(P.USER_DEACTIVATE), validate(v.byId), c.remove);
 employees.put('/:id/roles', requirePermission(P.USER_CHANGE_ROLE), validate(v.setRoles), c.setRoles);
+employees.get('/:id/scrum-teams', requirePermission(P.USER_CHANGE_ROLE), validate(v.byId), c.scrumTeams);
+employees.put('/:id/scrum-teams', requirePermission(P.USER_CHANGE_ROLE), validate(v.setScrumTeams), c.setScrumTeams);
 employees.post('/:id/password', requirePermission(P.USER_UPDATE), validate(v.setPassword), c.setPassword);
 
 const roles = Router();

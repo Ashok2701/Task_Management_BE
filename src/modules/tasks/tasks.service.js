@@ -7,7 +7,8 @@
  *   confirm_duplicate=true to go ahead.
  * - Status history is written by the DB trigger (record_task_status_change); every
  *   write runs through withActor() so the trigger records who made the change.
- * - Only the creator (or Admin) can verify and complete a task; open cross-team
+ * - Only the creator, the named reviewer or Management/Admin can verify and complete a
+ *   task (rules in lifecycle.js); open cross-team
  *   dependencies must be finished first. Completing a dependency never closes the task.
  */
 const prisma = require('../../config/prisma');
@@ -18,27 +19,50 @@ const { withActor } = require('../../utils/db');
 const { fingerprint, similarity } = require('../../utils/text');
 const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeMini, teamMini, clientMini, projectMini } = require('../../utils/sanitize');
-const { taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, hasFullControl } = require('../../utils/scope');
+const { taskVisibilityWhere, canViewTask, canEditTask, canAssignTask } = require('../../utils/scope');
 const { label } = require('../../utils/enums');
+const settings = require('../../services/settings.service');
+const lifecycle = require('./lifecycle');
 
 const { EVENTS } = notifications;
-const CLOSED = ['Completed', 'Cancelled'];
-const OPEN_DEP = ['Assigned', 'Acknowledged', 'In_Progress', 'Blocked'];
+const { CLOSED, OPEN_DEP, canClose, isAssignee } = lifecycle;
 const OPEN_ISSUE = ['Open', 'In_Progress', 'Blocked'];
 const PRIORITY_ORDER = { Critical: 4, High: 3, Medium: 2, Low: 1 };
 
+const planningSelect = {
+  estimated_hours: true,
+  remaining_hours: true,
+  expected_completion_date: true,
+  next_action: true,
+  updated_at: true,
+};
+const latestUpdateSelect = {
+  task_update_id: true,
+  update_text: true,
+  progress_percentage: true,
+  hours_spent: true,
+  update_source: true,
+  work_date: true,
+  created_at: true,
+  employee: { select: employeeMini },
+};
+
 const listInclude = {
+  planning: { select: planningSelect },
+  task_updates: { select: latestUpdateSelect, where: { deleted_at: null }, orderBy: { created_at: 'desc' }, take: 1 },
   client: { select: clientMini },
   project: { select: projectMini },
   team: { select: teamMini },
   creator: { select: employeeMini },
   assignee: { select: employeeMini },
+  reviewer: { select: employeeMini },
   _count: {
     select: {
       task_dependencies: { where: { status: { in: OPEN_DEP } } },
       issues: { where: { status: { in: OPEN_ISSUE } } },
       task_attachments: true,
-      task_updates: true,
+      task_updates: { where: { deleted_at: null } },
+      task_comments: { where: { deleted_at: null } },
     },
   },
 };
@@ -75,6 +99,49 @@ const detailInclude = {
 // ───────────────────────── helpers ─────────────────────────
 
 const isOverdue = (t) => !!t.due_date && new Date(t.due_date) < startOfToday() && !CLOSED.includes(t.status);
+const DAY = 86400000;
+const daysBetween = (from, to) => Math.floor((to.getTime() - from.getTime()) / DAY);
+
+/**
+ * Derived fields shown on task lists and details:
+ *  is_overdue / overdue_days    – how long an open task has been past its due date
+ *  latest_update                – the most recent progress update (null if none yet)
+ *  days_since_last_update       – age of that update (or of the task when it has none)
+ *  completed_at                 – when the task was completed (null unless Completed)
+ *  expected_completion_date     – what the assignee last reported, else the due date
+ */
+function decorate(t) {
+  const today = startOfToday();
+  const overdue = isOverdue(t);
+  const { task_updates: updates, ...rest } = t;
+  const latest = Array.isArray(updates) && updates.length ? updates[0] : null;
+  const lastActivity = latest ? new Date(latest.created_at) : new Date(t.created_at);
+  return {
+    ...rest,
+    is_overdue: overdue,
+    completed_at: t.status === 'Completed' ? t.closed_at || t.actual_completion_date || null : null,
+    overdue_days: overdue ? daysBetween(new Date(t.due_date), today) : 0,
+    latest_update: latest,
+    days_since_last_update: Math.max(0, daysBetween(new Date(Date.UTC(lastActivity.getUTCFullYear(), lastActivity.getUTCMonth(), lastActivity.getUTCDate())), today)),
+    expected_completion_date: t.planning?.expected_completion_date || t.due_date || null,
+  };
+}
+
+/**
+ * Task-count buckets used by the dashboards. Each one matches the SQL of the reporting views
+ * (vw_task_dashboard, vw_team_task_summary, vw_client_task_summary, vw_project_progress,
+ * vw_employee_task_summary), so clicking a count lists exactly the tasks behind it.
+ */
+const BUCKETS = {
+  all: () => ({}),
+  open: () => ({ status: { notIn: CLOSED } }),
+  completed: () => ({ status: 'Completed' }),
+  in_progress: () => ({ status: 'In_Progress' }),
+  new: () => ({ status: 'New' }),
+  on_hold: () => ({ status: 'On_Hold' }),
+  blocked: () => ({ OR: [{ is_blocked: true }, { status: 'Blocked' }] }),
+  overdue: () => ({ due_date: { lt: startOfToday() }, status: { notIn: CLOSED } }),
+};
 
 function startOfToday() {
   const d = new Date();
@@ -103,9 +170,6 @@ async function getVisibleTask(user, id, tx = prisma) {
   return task;
 }
 
-const isAssignee = (user, task) =>
-  task.assigned_to === user.id || (task.task_assignments || []).some((a) => a.employee_id === user.id);
-
 async function resolveClientProject(data, current = {}) {
   const projectId = data.project_id !== undefined ? data.project_id : current.project_id;
   let clientId = data.client_id !== undefined ? data.client_id : current.client_id;
@@ -131,11 +195,55 @@ async function activeEmployee(id, label_ = 'Employee', tx = prisma) {
   return e;
 }
 
+/** Row lock on the task, so a check and the change it allows see the same state. */
+const lockTask = (tx, id) => tx.$executeRaw`SELECT 1 FROM tema_nexus.tasks WHERE task_id = ${id}::uuid FOR UPDATE`;
+
+async function activeTeam(id, tx = prisma) {
+  const team = await tx.teams.findUnique({ where: { team_id: id }, select: { ...teamMini, is_active: true, team_lead_employee_id: true } });
+  if (!team || !team.is_active) throw ApiError.badRequest('Team not found or inactive');
+  return team;
+}
+
+async function assertReviewer(reviewerId, assignedTo) {
+  await activeEmployee(reviewerId, 'Reviewer');
+  if (reviewerId === assignedTo) throw ApiError.badRequest('The reviewer must be someone other than the assignee');
+}
+
 /** Writes the user's note onto the history row the status trigger just inserted. */
 async function annotateLatestHistory(tx, taskId, reason) {
   if (!reason) return;
   const row = await tx.task_status_history.findFirst({ where: { task_id: taskId }, orderBy: { changed_at: 'desc' } });
   if (row) await tx.task_status_history.update({ where: { status_history_id: row.status_history_id }, data: { change_reason: reason.slice(0, 4000) } });
+}
+
+// ───────────────────────── planning ─────────────────────────
+
+const PLANNING_FIELDS = ['estimated_hours', 'remaining_hours', 'expected_completion_date', 'next_action'];
+const planningPatch = (data = {}) => Object.fromEntries(PLANNING_FIELDS.filter((f) => data[f] !== undefined).map((f) => [f, data[f]]));
+
+/** Upserts tema_nexus.task_planning for the fields present in `data` (db/007_task_planning.sql). */
+async function savePlanning(tx, user, taskId, data) {
+  const patch = planningPatch(data);
+  if (!Object.keys(patch).length) return null;
+  return tx.task_planning.upsert({
+    where: { task_id: taskId },
+    update: { ...patch, updated_by: user.id },
+    create: { ...patch, task_id: taskId, updated_by: user.id },
+    select: planningSelect,
+  });
+}
+
+/** PUT /tasks/:id/planning – editors and assignees keep the estimate and outlook current. */
+async function setPlanning(user, id, body, ctx) {
+  const task = await getVisibleTask(user, id);
+  if (!canEditTask(user, task) && !isAssignee(user, task)) throw ApiError.forbidden('You cannot plan this task');
+  const before = await prisma.task_planning.findUnique({ where: { task_id: id }, select: planningSelect });
+  const planning = await withActor(user, async (tx) => {
+    const p = await savePlanning(tx, user, id, body);
+    await audit.record(ctx, { action: 'TASK_PLANNING_UPDATE', entityType: 'task', entityId: id, before, after: planningPatch(body) }, tx);
+    return p;
+  });
+  return { task_id: id, ...planning };
 }
 
 // ───────────────────────── duplicates ─────────────────────────
@@ -247,6 +355,7 @@ async function createTaskTx(tx, user, data, { source = 'Manual', ctx, duplicateO
       client_id: data.client_id ?? null,
       project_id: data.project_id ?? null,
       created_by: user.id,
+      reviewer_id: data.reviewer_id ?? null,
       assigned_to: assignedTo,
       assigned_by: assignedTo ? user.id : null,
       team_id: teamId,
@@ -278,6 +387,7 @@ async function create(user, body, ctx) {
   const { confirm_duplicate: confirm, ...data } = body;
   Object.assign(data, await resolveClientProject(data));
   if (data.assigned_to) await activeEmployee(data.assigned_to, 'Assignee');
+  if (data.reviewer_id) await assertReviewer(data.reviewer_id, data.assigned_to);
 
   const candidates = await findDuplicateCandidates(user, data);
   if (candidates.length && !confirm) {
@@ -287,9 +397,11 @@ async function create(user, body, ctx) {
       'DUPLICATE_SUSPECTED'
     );
   }
-  const task = await withActor(user, (tx) =>
-    createTaskTx(tx, user, data, { ctx, duplicateOf: candidates.length ? candidates.map((c) => c.task_number) : undefined })
-  );
+  const task = await withActor(user, async (tx) => {
+    const t = await createTaskTx(tx, user, data, { ctx, duplicateOf: candidates.length ? candidates.map((c) => c.task_number) : undefined });
+    await savePlanning(tx, user, t.task_id, data);
+    return t;
+  });
   return get(user, task.task_id);
 }
 
@@ -300,9 +412,13 @@ async function list(user, q) {
   if (q.status) and.push({ status: { in: q.status } });
   if (q.priority) and.push({ priority: { in: q.priority } });
   if (q.task_category) and.push({ task_category: { in: q.task_category } });
-  for (const f of ['client_id', 'project_id', 'team_id', 'assigned_to', 'created_by']) if (q[f]) and.push({ [f]: q[f] });
+  for (const f of ['client_id', 'project_id', 'team_id', 'assigned_to', 'created_by', 'reviewer_id']) if (q[f]) and.push({ [f]: q[f] });
   if (q.source) and.push({ source: q.source });
   if (q.is_blocked !== undefined) and.push({ is_blocked: q.is_blocked });
+  if (q.bucket) and.push(BUCKETS[q.bucket]());
+  if (q.department_id) and.push({ team: { department_id: q.department_id } });
+  if (q.no_team) and.push({ team_id: null });
+  if (q.no_client) and.push({ client_id: null });
   if (q.q) {
     and.push({
       OR: [
@@ -320,13 +436,29 @@ async function list(user, q) {
       and.push({ created_by: user.id });
       break;
     case 'team':
-      and.push({ team_id: { in: [user.teamId, ...(user.managedTeamIds || [])].filter(Boolean) } });
+      and.push({ team_id: { in: myTeams(user) } });
+      break;
+    case 'team_open':
+      and.push({ team_id: { in: myTeams(user) }, status: { notIn: CLOSED } });
+      break;
+    case 'team_unassigned':
+      and.push({ team_id: { in: myTeams(user) }, assigned_to: null, status: { notIn: CLOSED } });
+      break;
+    case 'claimable':
+      and.push({ team_id: { in: claimTeams(user) }, assigned_to: null, status: { notIn: [...CLOSED, 'Draft'] } });
+      break;
+    case 'incoming_dependencies':
+      and.push({
+        task_dependencies: {
+          some: { status: { in: OPEN_DEP }, OR: [{ allocated_employee_id: user.id }, { dependency_team_id: { in: user.viewTeamIds || [] } }] },
+        },
+      });
       break;
     case 'dependencies':
       and.push({ task_dependencies: { some: { OR: [{ allocated_employee_id: user.id }, { assigned_by: user.id }] } } });
       break;
     case 'verification':
-      and.push({ created_by: user.id, status: { in: ['Ready_for_Testing', 'Testing'] } });
+      and.push({ OR: [{ created_by: user.id }, { reviewer_id: user.id }], status: { in: ['Ready_for_Testing', 'Testing'] } });
       break;
     default:
   }
@@ -336,43 +468,97 @@ async function list(user, q) {
     and.push({ task_date: { ...(q.task_date_from && { gte: q.task_date_from }), ...(q.task_date_to && { lte: q.task_date_to }) } });
   }
 
+  if (q.created_from || q.created_to) and.push({ created_at: dayRange(q.created_from, q.created_to) });
+  if (q.completed_from || q.completed_to) {
+    const done = dayRange(q.completed_from, q.completed_to);
+    and.push({ status: 'Completed', OR: [{ closed_at: done }, { closed_at: null, actual_completion_date: done }] });
+  }
+
   const where = { AND: and };
   const orderBy =
-    q.sort === 'due_date'
-      ? [{ due_date: { sort: q.order, nulls: 'last' } }, { created_at: 'desc' }]
+    ['due_date', 'closed_at'].includes(q.sort)
+      ? [{ [q.sort]: { sort: q.order, nulls: 'last' } }, { created_at: 'desc' }]
       : [{ [q.sort]: q.order }, ...(q.sort === 'created_at' ? [] : [{ created_at: 'desc' }])];
 
   const [items, total] = await prisma.$transaction([
     prisma.tasks.findMany({ where, include: listInclude, orderBy, ...toPrisma(q) }),
     prisma.tasks.count({ where }),
   ]);
-  return envelope(items.map((t) => ({ ...t, is_overdue: isOverdue(t) })), total, q);
+  const rows = items.map(decorate);
+  if (q.include_permissions && rows.length) await attachPermissions(user, rows);
+  return envelope(rows, total, q);
 }
 
-/** Only the creator verifies & completes the main task. Management/Admin/PMO may close administratively. */
-function canClose(user, task) {
-  return hasFullControl(user) || task.created_by === user.id;
+/** Adds the same `permissions` object as the task detail to each listed task, in one extra query. */
+async function attachPermissions(user, rows) {
+  const [access, claimEnabled] = await Promise.all([
+    prisma.tasks.findMany({
+      where: { task_id: { in: rows.map((r) => r.task_id) } },
+      select: {
+        task_id: true,
+        task_assignments: { where: { unassigned_at: null }, select: { employee_id: true, unassigned_at: true } },
+        task_dependencies: { select: { status: true } },
+      },
+    }),
+    settings.get('task.claimEnabled'),
+  ]);
+  const byId = new Map(access.map((a) => [a.task_id, a]));
+  for (const r of rows) r.permissions = lifecycle.permissionsFor(user, { ...r, ...byId.get(r.task_id) }, { claimEnabled });
+}
+
+const myTeams = (user) => [...new Set([user.teamId, ...(user.viewTeamIds || [])].filter(Boolean))];
+const claimTeams = (user) => [...new Set([user.teamId, ...(user.managedTeamIds || [])].filter(Boolean))];
+
+/** Whole days, both ends included, for a timestamp column. */
+const dayRange = (from, to) => ({
+  ...(from && { gte: new Date(`${from}T00:00:00.000Z`) }),
+  ...(to && { lt: new Date(new Date(`${to}T00:00:00.000Z`).getTime() + DAY) }),
+});
+
+/** Teams and people taking part in a task, with the part each one plays. */
+function participantsOf(task) {
+  const collect = (key) => {
+    const map = new Map();
+    const add = (item, role) => {
+      if (!item) return;
+      const entry = map.get(item[key]) || { ...item, roles: [] };
+      if (!entry.roles.includes(role)) entry.roles.push(role);
+      map.set(item[key], entry);
+    };
+    return { add, values: () => [...map.values()] };
+  };
+  const people = collect('employee_id');
+  const teams = collect('team_id');
+  const team = (t, role) => teams.add(t && { team_id: t.team_id, team_name: t.team_name }, role);
+  team(task.team, 'owner');
+  people.add(task.assignee, 'owner');
+  people.add(task.creator, 'creator');
+  people.add(task.reviewer, 'reviewer');
+  for (const a of task.task_assignments) {
+    if (a.employee_id !== task.assigned_to) people.add(a.employee, 'contributor');
+    if (a.team_id !== task.team_id) team(a.team, 'contributor');
+  }
+  for (const d of task.task_dependencies.filter((x) => x.status !== 'Cancelled')) {
+    team(d.dependency_team, 'dependency');
+    people.add(d.allocated_employee, 'dependency');
+  }
+  return { teams: teams.values(), employees: people.values() };
 }
 
 async function get(user, id) {
   await getVisibleTask(user, id);
   const task = await prisma.tasks.findUnique({ where: { task_id: id }, include: detailInclude });
   const recent_updates = await prisma.task_updates.findMany({
-    where: { task_id: id },
+    where: { task_id: id, deleted_at: null },
     include: { employee: { select: employeeMini } },
     orderBy: { created_at: 'desc' },
     take: 10,
   });
   return {
-    ...task,
-    is_overdue: isOverdue(task),
+    ...decorate({ ...task, task_updates: recent_updates }),
     recent_updates,
-    permissions: {
-      can_edit: canEditTask(user, task),
-      can_assign: canAssignTask(user, task),
-      can_close: canClose(user, task),
-      can_change_status: canEditTask(user, task) || isAssignee(user, task),
-    },
+    participants: participantsOf(task),
+    permissions: lifecycle.permissionsFor(user, task, { claimEnabled: await settings.get('task.claimEnabled') }),
   };
 }
 
@@ -381,7 +567,7 @@ async function history(user, id) {
   await getVisibleTask(user, id);
   const [statuses, updates, audits] = await prisma.$transaction([
     prisma.task_status_history.findMany({ where: { task_id: id }, include: { changer: { select: employeeMini } } }),
-    prisma.task_updates.findMany({ where: { task_id: id }, include: { employee: { select: employeeMini } } }),
+    prisma.task_updates.findMany({ where: { task_id: id, deleted_at: null }, include: { employee: { select: employeeMini } } }),
     prisma.audit_logs.findMany({
       where: { entity_type: 'task', entity_id: id },
       select: { audit_log_id: true, action: true, actor_employee_id: true, old_values: true, new_values: true, occurred_at: true, actor: { select: employeeMini } },
@@ -403,6 +589,7 @@ const TRACKED = [
   'client_id',
   'project_id',
   'team_id',
+  'reviewer_id',
   'priority',
   'task_date',
   'due_date',
@@ -419,8 +606,17 @@ async function update(user, id, data, ctx) {
   if (data.client_id !== undefined || data.project_id !== undefined) Object.assign(data, await resolveClientProject(data, task));
 
   const changes = TRACKED.filter((f) => data[f] !== undefined && fmt(data[f]) !== fmt(task[f]));
-  if (!changes.length) return get(user, id);
+  const plan = planningPatch(data);
+  if (!changes.length) {
+    if (Object.keys(plan).length) return setPlanning(user, id, plan, ctx).then(() => get(user, id));
+    return get(user, id);
+  }
   const patch = Object.fromEntries(changes.map((f) => [f, data[f]]));
+  if (patch.reviewer_id !== undefined) {
+    if (!canAssignTask(user, task)) throw ApiError.forbidden('Only the creator, the Team Lead or Management can change the reviewer');
+    if (patch.reviewer_id) await assertReviewer(patch.reviewer_id, task.assigned_to);
+  }
+  const toTeam = patch.team_id ? await activeTeam(patch.team_id) : null;
   if (patch.task_title || patch.task_description !== undefined) {
     const dups = await findDuplicateCandidates(user, {
       task_title: patch.task_title ?? task.task_title,
@@ -436,6 +632,11 @@ async function update(user, id, data, ctx) {
 
   await withActor(user, async (tx) => {
     await tx.tasks.update({ where: { task_id: id }, data: patch });
+    await savePlanning(tx, user, id, plan);
+    // Changing the team by editing keeps working; it is recorded like any other transfer
+    if (patch.team_id !== undefined) {
+      await recordTransfer(tx, user, task, { toTeam, toEmployeeId: task.assigned_to, reason: data.transfer_reason || 'Team changed while editing the task' });
+    }
     await notifications.notify(
       {
         userIds: [task.created_by, task.assigned_to],
@@ -466,39 +667,34 @@ async function update(user, id, data, ctx) {
 // ───────────────────────── status workflow ─────────────────────────
 
 /**
- * Assignee/editor moves work through In_Progress → Ready_for_Testing/Testing.
- * Creator (or Admin) verifies and sets Completed. Reopening a closed task → Reopened.
- * Blocked needs a reason (stored in blocker_reason).
+ * Moves a task through the lifecycle. Which moves exist and who may make them is defined in
+ * lifecycle.js. The task row is locked, so two people (or a new dependency) cannot slip a
+ * conflicting change in between the check and the update.
  */
-async function changeStatus(user, id, { status, note, blocker_reason: blockerReason }, ctx) {
-  const task = await getVisibleTask(user, id);
-  if (!canEditTask(user, task) && !isAssignee(user, task)) throw ApiError.forbidden('You cannot change the status of this task');
+async function changeStatus(user, id, body, ctx) {
+  await getVisibleTask(user, id);
+  await withActor(user, async (tx) => {
+    await lockTask(tx, id);
+    await applyStatus(tx, user, await getVisibleTask(user, id, tx), body, ctx);
+  });
+  return get(user, id);
+}
+
+function assertTransition(user, task, status) {
   if (task.status === status) throw ApiError.conflict(`Task is already ${label(status)}`);
+  const no = lifecycle.refusal(user, task, status);
+  if (!no) return;
+  if (no.type === 'forbidden') throw ApiError.forbidden(no.message);
+  if (no.type === 'dependencies') {
+    throw ApiError.conflict(no.message, { open_dependencies: lifecycle.openDependencies(task).map((d) => d.dependency_id) }, 'TASK_HAS_OPEN_ITEMS');
+  }
+  throw ApiError.conflict(no.message, { from: task.status, allowed: lifecycle.TRANSITIONS[task.status] }, 'INVALID_TRANSITION');
+}
 
+async function applyStatus(tx, user, task, { status, note, blocker_reason: blockerReason }, ctx) {
+  const id = task.task_id;
+  assertTransition(user, task, status);
   const reopening = CLOSED.includes(task.status);
-  if (reopening) {
-    if (!['Reopened', 'In_Progress', 'Assigned', 'New'].includes(status)) {
-      throw ApiError.conflict('A closed task can only be reopened (Reopened, In Progress, Assigned or New)');
-    }
-    if (!canClose(user, task) && !hasFullControl(user)) throw ApiError.forbidden('Only the task owner can reopen this task');
-  }
-
-  if (status === 'Completed') {
-    if (!canClose(user, task)) {
-      throw ApiError.forbidden('Only the original task owner can verify and close the main task. Set status to Ready for Testing instead.');
-    }
-    const openDeps = task.task_dependencies.filter((d) => OPEN_DEP.includes(d.status));
-    if (openDeps.length) {
-      throw ApiError.conflict(
-        'Task has open cross-team dependencies. Complete or cancel them before closing the task.',
-        { open_dependencies: openDeps.map((d) => d.dependency_id) },
-        'TASK_HAS_OPEN_ITEMS'
-      );
-    }
-  }
-  if (status === 'Cancelled' && !(canClose(user, task) || hasFullControl(user) || user.managedTeamIds?.includes(task.team_id))) {
-    throw ApiError.forbidden('Only the task owner, team lead or management can cancel a task');
-  }
   const reason = blockerReason || note;
   if (status === 'Blocked' && !reason?.trim()) throw ApiError.badRequest('A blocker_reason is required when blocking a task');
 
@@ -513,87 +709,78 @@ async function changeStatus(user, id, { status, note, blocker_reason: blockerRea
   if (status === 'Cancelled') Object.assign(patch, { closed_by: user.id, closed_at: now });
   if (reopening) Object.assign(patch, { actual_completion_date: null, closed_by: null, closed_at: null });
 
-  await withActor(user, async (tx) => {
-    await tx.tasks.update({ where: { task_id: id }, data: patch });
-    await annotateLatestHistory(tx, id, note || (status === 'Blocked' ? reason : null));
-    const lead = await notifications.teamLeadId(task.team_id, tx);
-    const verification = status === 'Ready_for_Testing';
-    await notifications.notify(
-      {
-        userIds: verification ? [task.created_by] : [task.created_by, task.assigned_to, lead],
-        event: verification ? EVENTS.TASK_VERIFICATION : status === 'Blocked' ? EVENTS.TASK_BLOCKED : EVENTS.TASK_STATUS,
-        title: verification ? `${task.task_number} is ready for your verification` : `${task.task_number} is now ${label(status)}`,
-        message: `${user.name}: ${note || reason || `${label(task.status)} → ${label(status)}`}`,
-        entityType: 'task',
-        entityId: id,
-        exclude: [user.id],
-      },
-      tx
-    );
-    await audit.record(
-      ctx,
-      {
-        action: status === 'Completed' ? 'TASK_CLOSE' : reopening ? 'TASK_REOPEN' : 'TASK_STATUS_CHANGE',
-        entityType: 'task',
-        entityId: id,
-        before: { status: task.status },
-        after: { status, note },
-      },
-      tx
-    );
+  await tx.tasks.update({ where: { task_id: id }, data: patch });
+  await annotateLatestHistory(tx, id, note || (status === 'Blocked' ? reason : null));
+  const lead = await notifications.teamLeadId(task.team_id, tx);
+  const verification = status === 'Ready_for_Testing';
+  await notifications.notify(
+    {
+      userIds: verification ? [task.created_by, task.reviewer_id] : [task.created_by, task.assigned_to, lead],
+      event: verification ? EVENTS.TASK_VERIFICATION : status === 'Blocked' ? EVENTS.TASK_BLOCKED : EVENTS.TASK_STATUS,
+      title: verification ? `${task.task_number} is ready for your verification` : `${task.task_number} is now ${label(status)}`,
+      message: `${user.name}: ${note || reason || `${label(task.status)} → ${label(status)}`}`,
+      entityType: 'task',
+      entityId: id,
+      exclude: [user.id],
+    },
+    tx
+  );
+  await audit.record(
+    ctx,
+    {
+      action: status === 'Completed' ? 'TASK_CLOSE' : reopening ? 'TASK_REOPEN' : 'TASK_STATUS_CHANGE',
+      entityType: 'task',
+      entityId: id,
+      before: { status: task.status },
+      after: { status, note },
+    },
+    tx
+  );
+}
+
+// ───────────────────────── team transfer history ─────────────────────────
+
+const transferInclude = {
+  from_team: { select: teamMini },
+  to_team: { select: teamMini },
+  from_employee: { select: employeeMini },
+  to_employee: { select: employeeMini },
+  transferrer: { select: employeeMini },
+};
+
+/** History row plus notifications for a change of owning team. The caller updates the task itself. */
+async function recordTransfer(tx, user, task, { toTeam, toEmployeeId, reason }) {
+  const row = await tx.task_team_transfers.create({
+    data: {
+      task_id: task.task_id,
+      from_team_id: task.team_id,
+      to_team_id: toTeam?.team_id ?? null,
+      from_employee_id: task.assigned_to,
+      to_employee_id: toEmployeeId ?? null,
+      reason,
+      transferred_by: user.id,
+    },
+    include: transferInclude,
   });
-  return get(user, id);
-}
-
-// ───────────────────────── updates ─────────────────────────
-
-async function addUpdate(user, id, body, ctx, { source = 'Manual', tx: outerTx } = {}) {
-  const run = async (tx) => {
-    const task = await getVisibleTask(user, id, tx);
-    if (CLOSED.includes(task.status) && body.progress_percentage !== undefined) throw ApiError.conflict('Task is closed');
-    const u = await tx.task_updates.create({
-      data: {
-        task_id: id,
-        employee_id: user.id,
-        update_text: body.update_text,
-        progress_percentage: body.progress_percentage,
-        hours_spent: body.hours_spent,
-        update_source: source,
-      },
-      include: { employee: { select: employeeMini } },
-    });
-    if (body.progress_percentage !== undefined) {
-      const patch = { percentage_completed: body.progress_percentage };
-      if (['New', 'Assigned', 'Reopened'].includes(task.status) && body.progress_percentage > 0) patch.status = 'In_Progress';
-      await tx.tasks.update({ where: { task_id: id }, data: patch });
-      if (patch.status) await annotateLatestHistory(tx, id, 'Progress update');
-    }
-    await notifications.notify(
-      {
-        userIds: [task.created_by, task.assigned_to, ...task.task_assignments.map((a) => a.employee_id)],
-        event: EVENTS.TASK_UPDATED,
-        title: `New update on ${task.task_number}`,
-        message: `${user.name}: ${body.update_text.slice(0, 300)}`,
-        entityType: 'task',
-        entityId: id,
-        exclude: [user.id],
-      },
-      tx
-    );
-    await audit.record(ctx, { action: 'TASK_UPDATE_ADD', entityType: 'task', entityId: id, after: { task_update_id: u.task_update_id, source } }, tx);
-    return u;
+  const newLead = toTeam?.team_lead_employee_id;
+  const to = toTeam?.team_name || 'no team';
+  const base = {
+    event: EVENTS.TASK_TRANSFERRED,
+    entityType: 'task',
+    entityId: task.task_id,
+    message: `${user.name} transferred "${task.task_title}" from ${row.from_team?.team_name || 'no team'} to ${to}: ${reason}`,
   };
-  return outerTx ? run(outerTx) : withActor(user, run);
-}
-
-async function listUpdates(user, id, q) {
-  await getVisibleTask(user, id);
-  const where = { task_id: id };
-  const [items, total] = await prisma.$transaction([
-    prisma.task_updates.findMany({ where, include: { employee: { select: employeeMini } }, orderBy: { created_at: 'desc' }, ...toPrisma(q) }),
-    prisma.task_updates.count({ where }),
-  ]);
-  return envelope(items, total, q);
+  await notifications.notify({ ...base, userIds: [newLead], title: `${task.task_number} transferred to your team`, exclude: [user.id] }, tx);
+  await notifications.notify(
+    {
+      ...base,
+      userIds: [task.created_by, task.assigned_to, await notifications.teamLeadId(task.team_id, tx)],
+      title: `${task.task_number} moved to ${to}`,
+      exclude: [user.id, newLead],
+    },
+    tx
+  );
+  return row;
 }
 
 // ───────────────────────── assignments ─────────────────────────
@@ -612,6 +799,11 @@ async function assign(user, id, { employee_id: employeeId, note, primary = true 
   if (primary && task.assigned_to === employeeId) throw ApiError.conflict('Employee already owns this task');
 
   const result = await withActor(user, async (tx) => {
+    await lockTask(tx, id);
+    const current = await tx.tasks.findUnique({ where: { task_id: id }, select: { assigned_to: true, status: true } });
+    if (CLOSED.includes(current.status) || (primary && current.assigned_to !== task.assigned_to)) {
+      throw ApiError.conflict('Someone else changed this task at the same moment. Reload it and try again.', undefined, 'CONCURRENT_CHANGE');
+    }
     const now = new Date();
     if (primary) {
       if (task.assigned_to) {
@@ -701,10 +893,19 @@ module.exports = {
   update,
   changeStatus,
   canClose,
-  addUpdate,
-  listUpdates,
+  lockTask,
+  activeTeam,
+  myTeams,
+  claimTeams,
+  recordTransfer,
+  transferInclude,
+  notifyAssignment,
   assign,
   listAssignments,
   endAssignment,
   remove,
+  BUCKETS,
+  decorate,
+  savePlanning,
+  setPlanning,
 };

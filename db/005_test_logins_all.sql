@@ -1,13 +1,13 @@
 -- TEMA NEXUS – TEST logins for every role (safe to re-run). Password for all: 1234
 --
 -- 1. Gives the 34 standup-sheet employees (db/003_standup_employees.sql) a login, password 1234.
---    They sign in with the email stored on their employee record (placeholder <name>@tema.local
---    unless you changed it). They keep the Employee role and see their imported tasks.
--- 2. Creates one TEST team lead per team (lead.x3 / lead.mobile / lead.fullstack / lead.qa @tema.local)
+--    They sign in with the email stored on their employee record (see 003).
+--    They keep the Employee role and see their imported tasks.
+-- 2. Creates one TEST team lead per team (lead.x3 / lead.mobile / lead.fullstack / lead.qa / lead.functional @tema-systems.com)
 --    with the "Team Lead" role, and makes them lead of that team ONLY if the team has no lead yet.
 --
 -- Run 001, 002, 003 and 004 first. Re-running resets these passwords to 1234 and unlocks the accounts.
--- For testing only: remove or change these passwords before go-live.
+-- For testing only. NEVER run this on the live database: every login below has the same known password.
 -- Run with:  psql "$DATABASE_URL" -f db/005_test_logins_all.sql   (or DBeaver: execute script, Alt+X)
 
 BEGIN;
@@ -18,16 +18,23 @@ INSERT INTO tema_nexus.roles (role_name, description, is_system_role) VALUES
 ON CONFLICT (role_name) DO NOTHING;
 
 INSERT INTO tema_nexus.teams (team_name, description)
-VALUES ('QA', 'Software testing and quality analysis team')
+VALUES ('QA', 'Software testing and quality analysis team'), ('Functional', 'Functional consultants')
 ON CONFLICT (team_name) DO NOTHING;
 
 -- ── test team leads ──
 CREATE TEMP TABLE test_leads (employee_name text, email text, team_name text) ON COMMIT DROP;
 INSERT INTO test_leads VALUES
-  ('X3 Lead (test)',         'lead.x3@tema.local',        'X3'),
-  ('Mobile Lead (test)',     'lead.mobile@tema.local',    'Mobile'),
-  ('Full Stack Lead (test)', 'lead.fullstack@tema.local', 'Full Stack'),
-  ('QA Lead (test)',         'lead.qa@tema.local',        'QA');
+  ('X3 Lead (test)',         'lead.x3@tema-systems.com',        'X3'),
+  ('Mobile Lead (test)',     'lead.mobile@tema-systems.com',    'Mobile'),
+  ('Full Stack Lead (test)', 'lead.fullstack@tema-systems.com', 'Full Stack'),
+  ('QA Lead (test)',         'lead.qa@tema-systems.com',        'QA'),
+  ('Functional Lead (test)', 'lead.functional@tema-systems.com', 'Functional');
+
+-- earlier versions of this file used @tema.local: move those records to the new address
+UPDATE tema_nexus.employees e SET email = l.email
+  FROM test_leads l
+ WHERE lower(e.email) = replace(l.email, '@tema-systems.com', '@tema.local')
+   AND NOT EXISTS (SELECT 1 FROM tema_nexus.employees x WHERE lower(x.email) = l.email);
 
 INSERT INTO tema_nexus.employees (employee_name, email, team_id, account_status)
 SELECT l.employee_name, l.email, t.team_id, 'Active'

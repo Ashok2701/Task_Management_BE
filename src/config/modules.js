@@ -13,13 +13,16 @@
  *   ADMIN            employees, teams, clients, projects; sees and manages all work
  *   MANAGEMENT       sees all work; full CRUD on clients, projects, tasks and employees (incl. activate/deactivate)
  *   DEPARTMENT_HEAD  the teams of their department; can maintain clients and projects
+ *   SCRUM_MASTER     view-only: work, daily reporting, blockers and reports of the teams given to them; sends reminders
  *   TEAM_LEAD        their own team's tasks, work status and daily updates
  *   EMPLOYEE         their own tasks and the work they are involved in
  */
 const { PERMISSIONS: P, hasPermission, atLeast } = require('./permissions');
+const settings = require('../services/settings.service');
 
 const SCOPE_BY_ROLE = {
   EMPLOYEE: 'own',
+  SCRUM_MASTER: 'team',
   TEAM_LEAD: 'team',
   DEPARTMENT_HEAD: 'department',
   MANAGEMENT: 'organisation',
@@ -30,7 +33,7 @@ const SCOPE_BY_ROLE = {
 const DASHBOARD_BY_SCOPE = {
   own: '/dashboards/me',
   team: '/dashboards/team',
-  department: '/dashboards/team',
+  department: '/dashboards/department',
   organisation: '/dashboards/management',
 };
 
@@ -64,6 +67,22 @@ const MODULES = [
       can(r, P.TASK_ASSIGN) && 'assign',
       can(r, P.TASK_DELETE) && 'delete',
     ],
+  },
+  {
+    key: 'queues',
+    label: 'My queues',
+    group: 'Work',
+    api: '/queues',
+    show: (r) => can(r, P.TASK_READ),
+    actions: (r) => ['view', can(r, P.TASK_UPDATE) && 'claim'],
+  },
+  {
+    key: 'work_logs',
+    label: 'Work logs',
+    group: 'Work',
+    api: '/work-logs',
+    show: (r) => can(r, P.SUBMISSION_WRITE),
+    actions: () => ['view', 'create', 'correct'],
   },
   {
     key: 'team_status',
@@ -160,6 +179,22 @@ const MODULES = [
     actions: (r) => ['view', can(r, P.ORG_MANAGE) && 'create', can(r, P.ORG_MANAGE) && 'update'],
   },
   {
+    key: 'reminders',
+    label: 'Reminders',
+    group: 'Insights',
+    api: '/reminders',
+    show: (r) => can(r, P.REMINDER_SEND),
+    actions: () => ['view', 'send'],
+  },
+  {
+    key: 'calendar',
+    label: 'Leave & holidays',
+    group: 'Directory',
+    api: '/calendar',
+    show: (r) => can(r, P.CALENDAR_MANAGE),
+    actions: (r) => ['view', 'manage_leave', can(r, P.TASK_READ_ALL) && 'manage_holidays'],
+  },
+  {
     key: 'reports',
     label: 'Reports',
     group: 'Insights',
@@ -193,9 +228,17 @@ const MODULES = [
   },
 ];
 
-/** Modules for an authenticated user ({ role, managedTeamIds }). */
-function modulesFor(user) {
-  const role = user.role;
+// Always visible, whatever modules.hiddenByRole says
+const FIXED = new Set(['dashboard', 'notifications']);
+
+/** Modules for an authenticated user, minus those a Super Admin has hidden for the role. */
+async function modulesFor(user) {
+  const hidden = user.role === 'SUPER_ADMIN' ? [] : (await settings.get('modules.hiddenByRole'))[user.role] || [];
+  return roleModules(user.role).filter((m) => FIXED.has(m.key) || !hidden.includes(m.key));
+}
+
+/** Everything the role's permissions allow, before any hiding. */
+function roleModules(role) {
   const scope = SCOPE_BY_ROLE[role] || 'own';
   return MODULES.filter((m) => m.show(role)).map((m) => ({
     key: m.key,
@@ -209,4 +252,4 @@ function modulesFor(user) {
 
 const MODULE_KEYS = MODULES.map((m) => m.key);
 
-module.exports = { modulesFor, MODULE_KEYS, SCOPE_BY_ROLE };
+module.exports = { modulesFor, roleModules, MODULE_KEYS, SCOPE_BY_ROLE };

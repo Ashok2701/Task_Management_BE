@@ -28,6 +28,16 @@ const schema = z.object({
   // Public address of this API, e.g. https://tmsemx3.tema-systems.com:8012 (shown as the server in Swagger)
   PUBLIC_URL: z.string().url().optional().or(z.literal('')),
 
+  // Business time zone: decides which day "today" is for work dates, submissions and reminders
+  APP_TIMEZONE: z.string().default('UTC').refine((tz) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Unknown time zone, use a name such as Asia/Kolkata'),
+
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:5173'),
   TRUST_PROXY: z.string().default('false'),
 
@@ -53,7 +63,7 @@ const schema = z.object({
   SMTP_PORT: z.coerce.number().int().optional(),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  EMAIL_FROM: z.string().default('TEMA NEXUS <no-reply@tema-nexus.local>'),
+  EMAIL_FROM: z.string().default('TEMA NEXUS <no-reply@tema-systems.com>'),
 
   WHATSAPP_ENABLED: bool(false),
   WHATSAPP_API_URL: z.string().default('https://graph.facebook.com/v21.0'),
@@ -94,6 +104,7 @@ module.exports = {
   port: env.PORT,
   publicUrl: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
   databaseUrl: env.DATABASE_URL,
+  timezone: env.APP_TIMEZONE,
   jwt: {
     accessSecret: env.JWT_ACCESS_SECRET,
     refreshSecret: env.JWT_REFRESH_SECRET,

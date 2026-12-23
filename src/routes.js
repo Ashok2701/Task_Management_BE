@@ -20,12 +20,33 @@ const org = require('./modules/org/org.routes');
 const employees = require('./modules/users/users.routes');
 const { catalogue } = require('./utils/enums');
 
-const { modulesFor, SCOPE_BY_ROLE } = require('./config/modules');
+const { modulesFor, roleModules, SCOPE_BY_ROLE } = require('./config/modules');
+const { PERMISSIONS, ROLES, hasPermission } = require('./config/permissions');
+const lifecycle = require('./modules/tasks/lifecycle');
 
 secured.get('/meta/enums', (req, res) => res.json({ data: catalogue() }));
+secured.get('/meta/task-lifecycle', (req, res) => res.json({ data: lifecycle.describe() }));
+// What each role may do at all. Which records it may do it to is decided per record.
+secured.get('/meta/role-permissions', (req, res) =>
+  res.json({
+    data: Object.keys(ROLES).map((role) => ({
+      role,
+      scope: SCOPE_BY_ROLE[role],
+      permissions: Object.values(PERMISSIONS).filter((p) => hasPermission(role, p)),
+      modules: roleModules(role).map((m) => m.key),
+    })),
+  }));
 // Which screens the signed-in employee's frontend should load (see src/config/modules.js)
-secured.get('/me/modules', (req, res) =>
-  res.json({ data: { role: req.user.role, scope: SCOPE_BY_ROLE[req.user.role] || 'own', managed_team_ids: req.user.managedTeamIds, modules: modulesFor(req.user) } }));
+secured.get('/me/modules', async (req, res) =>
+  res.json({
+    data: {
+      role: req.user.role,
+      scope: SCOPE_BY_ROLE[req.user.role] || 'own',
+      managed_team_ids: req.user.managedTeamIds,
+      viewable_team_ids: req.user.viewTeamIds,
+      modules: await modulesFor(req.user),
+    },
+  }));
 secured.use('/employees', employees.employees);
 secured.use('/roles', employees.roles);
 secured.use('/teams', org.teams);
@@ -37,6 +58,10 @@ secured.use('/dependencies', require('./modules/dependencies/dependencies.routes
 secured.use('/issues', require('./modules/issues/issues.routes'));
 secured.use('/calls', require('./modules/calls/calls.routes'));
 secured.use('/submissions', require('./modules/submissions/submissions.routes'));
+secured.use('/work-logs', require('./modules/worklogs/worklogs.routes'));
+secured.use('/queues', require('./modules/queues/queues.routes'));
+secured.use('/reminders', require('./modules/reminders/reminders.routes'));
+secured.use('/calendar', require('./modules/calendar/calendar.routes'));
 const meetingRoutes = require('./modules/meetings/meetings.routes');
 secured.use('/meetings', meetingRoutes.meetings);
 secured.use('/action-items', meetingRoutes.actionItems);

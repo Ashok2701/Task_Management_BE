@@ -1,0 +1,260 @@
+# Automated test results
+
+Run on 23 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007` and `008`. The production database was not used.
+
+**195 of 195 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 72 are new (`departments`, `reset`, `roles-teams`, `worklogs`, `ownership` and `oversight`).
+
+Also checked:
+
+- Roles and teams (`009`) on a copy in the state your reset left: both the old and the new API version give the two Super Admin logins full access afterwards, and loading employees and the sheet fills all five teams (Functional: 2 people, 32 tasks).
+- Clean start on a copy filled with your standup sheet (2,461 tasks, 41 employees): the backup restores, the preview changes nothing, and the reset leaves only the basic data, also when `007` and `008` run after it. Loading the sheet again gives the same 2,461 tasks, numbered from 1.
+- ERP change on a production-like copy (the reference schema, `001`, `002`, `003`, 2,400 imported tasks, and teams mapped to Engineering by the earlier `006`): all four teams moved to ERP. Tasks and existing status history were unchanged, and running `006` twice more after `007` and `008` changed nothing further.
+- On that copy, every GET endpoint was called as seven roles (539 calls): no server errors. All 30 department dashboard counts equal the task list behind them. The task report per team adds up to the ERP total.
+- `001`, `002`, `006`, `007`, `008` run in this order on an empty copy of the schema, and `008` runs twice without error.
+- The Prisma schema matches the resulting database exactly (empty difference).
+- `db/diagnose_master_data.sql` runs.
+- The OpenAPI document is valid, and every documented operation exists.
+
+Not tested: the Lovable frontend (its code was not available), your production data, and email or WhatsApp delivery.
+
+Repeat with `npm test` (needs a local PostgreSQL, see README §10).
+
+## departments.test.js (new): 11/11
+
+- ✓ db/006_fix_dashboard_data.sql › puts every team and its members in the existing ERP department and changes nothing else
+- ✓ db/006_fix_dashboard_data.sql › fills the closing date of the imported task and gives its work entry a work date
+- ✓ db/006_fix_dashboard_data.sql › keeps the previous departments in the audit log
+- ✓ db/006_fix_dashboard_data.sql › a second run changes nothing and keeps a department an administrator chose later
+- ✓ db/006_fix_dashboard_data.sql › is transactional: a failure at the end leaves no trace
+- ✓ Dashboard and filters with one department › the department dashboard has every team under ERP, and each count opens the same number of tasks
+- ✓ Dashboard and filters with one department › department filters and reports
+- ✓ Dashboard and filters with one department › Team Leads still see only their own team
+- ✓ Default department for new teams › ERP unless an administrator picks another one
+- ✓ Default department for new teams › the default can be changed, and an inactive default is refused
+- ✓ ERP is created when it does not exist, and an existing one is reused whatever its case
+
+## oversight.test.js (new): 19/19
+
+- ✓ Scrum Master › sees nothing extra until teams are given, and only Management or Admin can give them
+- ✓ Scrum Master › monitors the given team only
+- ✓ Scrum Master › cannot change work, people, passwords, roles or delete anything
+- ✓ Scrum Master › taking the role away removes the view at once
+- ✓ Reminders › daily update: previews, sends once, and skips people outside the scope
+- ✓ Reminders › overdue, blocked, dependency, single task and custom reminders
+- ✓ Reminders › people on leave are not reminded
+- ✓ Reminders › escalation reaches the lead once a day and shows on the timeline
+- ✓ Scheduled jobs › are off by default, then send once and respect leave and holidays
+- ✓ Scheduled jobs › the overdue job leaves people on leave alone
+- ✓ Modules and permission matrix › Super Admin can hide a module for a role; the API still decides access
+- ✓ Modules and permission matrix › role matrix: Management and Admin keep what they had, Scrum Master gets no administration
+- ✓ Reports › task ageing with buckets, filter and paging
+- ✓ Reports › blockers list tasks and dependencies of the team
+- ✓ Reports › effort compares estimate, actual and remaining hours
+- ✓ Reports › daily updates use the work date, filter by employee and page
+- ✓ Reports › data quality lists missing master data for Management
+- ✓ Reports › completed tasks ending "today" are inside a report that ends today
+- ✓ old rows without first_submitted_at still count as submitted
+
+## ownership.test.js (new): 11/11
+
+- ✓ Transfer › moves team and owner, keeps the id, history and creator, and tells the receiving lead
+- ✓ Transfer › assigned_to must belong to the receiving team; the previous owner can stay as contributor
+- ✓ Dependencies › reason, acknowledgement by the lead, work in parallel, and completion leaves the task open
+- ✓ Comments, mentions and timeline › replies, mentions only for people with access, edits and deletes
+- ✓ Comments, mentions and timeline › the timeline shows every kind of event once and in order
+- ✓ Lifecycle and task permissions › published rules match what the API does
+- ✓ Lifecycle and task permissions › a reviewer may close, but not while they are the owner
+- ✓ Lifecycle and task permissions › permissions on lists, completion date and date filters
+- ✓ Claiming and queues › only one of several simultaneous claims wins
+- ✓ Claiming and queues › claiming can be switched off
+- ✓ Claiming and queues › each queue count equals the list behind it
+
+## reset.test.js (new): 9/9
+
+- ✓ changes nothing: unchanged, it only previews
+- ✓ changes nothing: a confirmation for another database
+- ✓ changes nothing: an unknown admin
+- ✓ changes nothing: someone who is not Super Admin
+- ✓ changes nothing: an error at the end
+- ✓ after the reset › only the basic data is left
+- ✓ after the reset › 006 and 009 afterwards change nothing
+- ✓ after the reset › refuses a second run, so live data is not erased by accident
+- ✓ after the reset › the Super Admin signs in and builds the organisation up again
+
+## roles-teams.test.js (new): 7/7
+
+- ✓ a database with the old names › has exactly the confirmed roles and teams
+- ✓ a database with the old names › everybody keeps the access they had
+- ✓ a database with the old names › people, tasks and scrum teams of a duplicate move to the real team, and its lead stays
+- ✓ a database with the old names › running it again never turns an Administrator into a SuperAdmin, even if "Admin" comes back
+- ✓ a SuperAdmin role added by hand is merged, and roles in use that are not in the list stay
+- ✓ a database that already uses the new names keeps them
+- ✓ an error at the end changes nothing
+
+## worklogs.test.js (new): 15/15
+
+- ✓ Work entries › several entries per task and day, for an earlier work date, with blockers and next action
+- ✓ Work entries › a retry with the same client_entry_id returns the first entry, also when sent in parallel
+- ✓ Work entries › a day cannot exceed 24 hours, even with parallel requests
+- ✓ Work entries › future dates are refused, old dates only for the employee themselves
+- ✓ Work entries › a late entry for an older day does not turn progress back
+- ✓ Work entries › corrections keep before and after, tell the author, and are limited to author, lead and management
+- ✓ Daily submission and work entries together › sending the same day again does not double the hours
+- ✓ Daily submission and work entries together › editing changes the same entries; a removed line is voided
+- ✓ Daily submission and work entries together › work already logged from the task page is reused, not added again
+- ✓ Daily submission and work entries together › without task_updates only the summary changes; append only adds
+- ✓ Daily submission and work entries together › task_update_id edits one entry and must belong to that day
+- ✓ Daily submission and work entries together › entries logged elsewhere count towards the 24 hour limit, and nothing is half saved
+- ✓ Daily submission and work entries together › day view and list show the total
+- ✓ Daily status › submitted, late, in progress, missing, leave, holiday and weekend
+- ✓ Daily status › who may change the calendar
+
+## auth.test.js: 14/14
+
+- ✓ Authentication › health endpoint reports DB up
+- ✓ Authentication › login returns tokens, employee without credentials, role and permissions
+- ✓ Authentication › wrong password → 401 INVALID_CREDENTIALS and failed login is audited
+- ✓ Authentication › validation errors use the standard error envelope
+- ✓ Authentication › protected route without token → 401
+- ✓ Authentication › tampered / wrong-algorithm token is rejected
+- ✓ Authentication › /me returns profile with team and mapped role
+- ✓ Authentication › refresh rotates the token and detects reuse
+- ✓ Authentication › inactive users cannot log in
+- ✓ Authentication › role names from tema_nexus.roles map onto API roles; leading a team grants TEAM_LEAD
+- ✓ Authentication › repeated wrong passwords lock the account (423)
+- ✓ Authentication › unknown route → 404 ROUTE_NOT_FOUND
+- ✓ Authentication › disallowed CORS origin is rejected, allowed one is echoed
+- ✓ Authentication › change password invalidates existing access tokens
+
+## collaboration.test.js: 13/13
+
+- ✓ Notifications › unread count, list, mark read, archive, mark all read – scoped to the current employee
+- ✓ Notifications › preferences: turning in-app off for an event stops those notifications
+- ✓ Notifications › overdue reminders notify assignee and team lead, once per window
+- ✓ Daily work submissions › submit, replace same day, and task updates flow to the main task
+- ✓ Daily work submissions › empty submissions, hours > 24 and future dates are rejected
+- ✓ Daily work submissions › team lead sees the team and lists missing submissions; other teams cannot
+- ✓ Meetings, calls and action items › create meeting with participants and action items; invitees and owners notified
+- ✓ Meetings, calls and action items › ends_at before starts_at is rejected
+- ✓ Meetings, calls and action items › non-participants cannot see the meeting
+- ✓ Meetings, calls and action items › participants cannot edit; anyone attending records minutes; attendance is self-only for participants
+- ✓ Meetings, calls and action items › action item owner sees it in their list and can complete it
+- ✓ Meetings, calls and action items › convert an action item into a main task (linked, source Meeting) only once
+- ✓ Meetings, calls and action items › log a call and turn it into a task (source Call)
+
+## directory.test.js: 16/16
+
+- ✓ Employee & team directory › any employee can search the directory; credentials never leak
+- ✓ Employee & team directory › roles list maps role_name onto API roles
+- ✓ Employee & team directory › only admin can create employees (with optional login)
+- ✓ Employee & team directory › weak password is rejected by validation
+- ✓ Employee & team directory › employees may edit only their own name
+- ✓ Employee & team directory › admin role change is audited
+- ✓ Employee & team directory › teams list and detail include lead and members
+- ✓ Employee & team directory › team management requires org:manage
+- ✓ Employee & team directory › deleting an employee is soft, blocks login and hides them from the directory
+- ✓ Employee & team directory › invalid UUID param → 422
+- ✓ Employee & team directory › enum catalogue gives labels with spaces
+- ✓ Clients › employees see clients without contact details; leads see contacts
+- ✓ Clients › only Department Head+ can create/update clients
+- ✓ Clients › SQL-injection style input is treated as plain data
+- ✓ Projects › create project; date validation; manager may update but not reassign
+- ✓ Projects › list filters by client
+
+## docs.test.js: 3/3
+
+- ✓ API documentation › OpenAPI document is valid
+- ✓ API documentation › spec and Swagger UI are served
+- ✓ API documentation › every documented operation is routed (no ROUTE_NOT_FOUND)
+
+## insights.test.js: 16/16
+
+- ✓ Attachments › upload a valid PNG to a task; random stored name; sha256 audited
+- ✓ Attachments › spoofed content (exe bytes labelled as PDF) is rejected and not kept on disk
+- ✓ Attachments › disallowed MIME type is rejected
+- ✓ Attachments › outsider cannot upload to, list, or download task files
+- ✓ Attachments › dependency assignee can attach via the dependency; it lands on the task
+- ✓ Attachments › download forces attachment with safe headers
+- ✓ Attachments › only uploader / task owner can delete
+- ✓ Audit logs › only super admin can query the audit trail
+- ✓ Dashboards & reports › my dashboard: Paul has an open dependency; John has an overdue task
+- ✓ Dashboards & reports › X3 lead team dashboard shows the incoming dependency; employees forbidden
+- ✓ Dashboards & reports › department head sees teams in their department
+- ✓ Dashboards & reports › management dashboard uses the reporting views
+- ✓ Dashboards & reports › task report grouped by client, JSON and CSV
+- ✓ Dashboards & reports › team lead reports are limited to their own team; org-only reports are forbidden
+- ✓ Dashboards & reports › submission + daily updates reports
+- ✓ Settings › admin-only, validated, stored in application_settings
+
+## intake.test.js: 14/14
+
+- ✓ Extraction rules › greetings are not tasks; requests are
+- ✓ Extraction rules › deadline parsing
+- ✓ WhatsApp webhook › verification handshake
+- ✓ WhatsApp webhook › rejects unsigned / wrongly signed deliveries
+- ✓ WhatsApp webhook › task-like message → raw event + message row → draft with client/priority/deadline/team → X3 lead notified
+- ✓ WhatsApp webhook › webhook retries are idempotent
+- ✓ WhatsApp webhook › chit-chat is stored but not drafted
+- ✓ WhatsApp webhook › the same text re-sent within 24h is marked Duplicate of the first message
+- ✓ Email intake › signed email becomes a draft; quoted reply text stripped; stale timestamp rejected
+- ✓ Draft review workflow › employees and other teams’ leads cannot see or act on the draft
+- ✓ Draft review workflow › reviewer corrects the draft, then confirms and assigns → main task (source WhatsApp) & audit
+- ✓ Draft review workflow › a follow-up message about the same issue shows duplicate candidates and can be merged
+- ✓ Draft review workflow › manual review: a low-score message can be turned into a draft, or ignored
+- ✓ Draft review workflow › manual message entry by a reviewer
+
+## review.test.js: 13/13
+
+- ✓ Department dashboard › management sees Full Stack under Engineering and teams without a department
+- ✓ Department dashboard › department head: own department only; employees forbidden
+- ✓ Department dashboard › department drill-down lists the same tasks
+- ✓ Clickable dashboard counts › every management count drills down to exactly that many tasks
+- ✓ Clickable dashboard counts › team dashboard employee rows drill down by assignee
+- ✓ Latest update and overdue duration › task list shows overdue days and the latest update
+- ✓ Remaining effort › planning endpoint: assignee sets remaining hours; outsiders cannot
+- ✓ Remaining effort › team dashboard and workload report: reported remaining hours, else estimate x (100 - %)
+- ✓ Daily work updates for standups › submission task updates carry next action and expected date; report shows them with blockers
+- ✓ Client-wise daily standup › groups the day's work per client with blockers and people
+- ✓ Client-wise daily standup › team lead sees only their teams; employees forbidden
+- ✓ Activity trends › completions count imported tasks without closed_at; submissions and hours per day
+- ✓ Activity trends › task report counts imported completions too
+
+## roles.test.js: 12/12
+
+- ✓ Modules by role (/me/modules) › employee gets their own work only
+- ✓ Modules by role (/me/modules) › team lead gets team scope and team work status
+- ✓ Modules by role (/me/modules) › management manages clients, projects, tasks and employees org-wide
+- ✓ Modules by role (/me/modules) › admin can manage employees, clients and projects but not settings or audit
+- ✓ Modules by role (/me/modules) › super admin gets every module
+- ✓ Modules by role (/me/modules) › /auth/me carries the same module list
+- ✓ Role rules enforced by the API › management can create, update and delete clients and projects
+- ✓ Role rules enforced by the API › management can add, edit, deactivate and reactivate employees but not touch Admin accounts
+- ✓ Role rules enforced by the API › management can edit and delete any task
+- ✓ Role rules enforced by the API › admin adds employees, clients and projects
+- ✓ Role rules enforced by the API › admin cannot reach settings or the audit trail
+- ✓ Role rules enforced by the API › only super admin can grant SuperAdmin or Administrator, or change an Admin account
+
+## tasks.test.js: 22/22
+
+- ✓ Task management › create task: DB-generated task number, assignment row, trigger-written history
+- ✓ Task management › due_date before task_date is rejected
+- ✓ Task management › duplicate main task is blocked unless explicitly confirmed
+- ✓ Task management › duplicate candidates the user cannot see are masked
+- ✓ Task management › project must belong to client
+- ✓ Task management › row-level visibility: outsider cannot see the task; management can
+- ✓ Task management › progress update moves task to In Progress; the trigger records who did it
+- ✓ Task management › field edits are audited with before/after
+- ✓ Task management › others cannot edit; filters & overdue work
+- ✓ Task management › blocking needs a reason and sets is_blocked; leaving Blocked clears it
+- ✓ Task management › reassignment keeps one main record, closes the old assignment, and notifies assignee + their lead
+- ✓ Task management › contributors can be added; employees cannot assign tasks they did not create
+- ✓ Cross-team dependency workflow (John → Paul / X3) › John allocates a dependency to Paul; the DB trigger notifies Paul and the X3 lead exactly once
+- ✓ Cross-team dependency workflow (John → Paul / X3) › it shows in Paul's list and the X3 lead's team list; John keeps visibility; management sees it
+- ✓ Cross-team dependency workflow (John → Paul / X3) › only the dependency side can progress; John cannot complete on Paul’s behalf
+- ✓ Cross-team dependency workflow (John → Paul / X3) › blocking a dependency flags the main task blocked; resuming clears it
+- ✓ Cross-team dependency workflow (John → Paul / X3) › main task cannot be closed while the dependency is open
+- ✓ Cross-team dependency workflow (John → Paul / X3) › Paul completes the dependency → main task stays open and John is asked to verify
+- ✓ Cross-team dependency workflow (John → Paul / X3) › only the original owner verifies and closes the main task
+- ✓ Cross-team dependency workflow (John → Paul / X3) › multiple dependencies across multiple teams
+- ✓ Cross-team dependency workflow (John → Paul / X3) › optional Team Lead acceptance when configured
+- ✓ Issues › raise an issue that blocks the task; resolving lifts the block

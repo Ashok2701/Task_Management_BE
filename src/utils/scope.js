@@ -2,7 +2,8 @@
 
 /**
  * Row-level data scoping on tema_nexus tables.
- * req.user: { id, role, teamId, departmentId, managedTeamIds }
+ * req.user: { id, role, teamId, departmentId, managedTeamIds, viewTeamIds }
+ * managedTeamIds = may change the team's work; viewTeamIds also includes a Scrum Master's teams (view-only).
  */
 // Management, Admin and Super Admin see and edit every task.
 const FULL_VISIBILITY = new Set(['SUPER_ADMIN', 'ADMIN', 'MANAGEMENT']);
@@ -15,6 +16,7 @@ function involvement(userId) {
   return [
     { created_by: userId },
     { assigned_to: userId },
+    { reviewer_id: userId },
     { task_assignments: { some: { employee_id: userId, unassigned_at: null } } },
     { task_dependencies: { some: { OR: [{ allocated_employee_id: userId }, { assigned_by: userId }] } } },
   ];
@@ -25,9 +27,9 @@ function taskVisibilityWhere(user) {
   if (hasFullVisibility(user)) return { deleted_at: null };
   const or = involvement(user.id);
   if (user.teamId) or.push({ team_id: user.teamId });
-  if (user.managedTeamIds?.length) {
-    or.push({ team_id: { in: user.managedTeamIds } });
-    or.push({ task_dependencies: { some: { dependency_team_id: { in: user.managedTeamIds } } } });
+  if (user.viewTeamIds?.length) {
+    or.push({ team_id: { in: user.viewTeamIds } });
+    or.push({ task_dependencies: { some: { dependency_team_id: { in: user.viewTeamIds } } } });
   }
   return { deleted_at: null, OR: or };
 }
@@ -36,12 +38,12 @@ function taskVisibilityWhere(user) {
 function canViewTask(user, task) {
   if (!task || task.deleted_at) return false;
   if (hasFullVisibility(user)) return true;
-  if (task.created_by === user.id || task.assigned_to === user.id) return true;
+  if (task.created_by === user.id || task.assigned_to === user.id || task.reviewer_id === user.id) return true;
   if (user.teamId && task.team_id === user.teamId) return true;
-  if (task.team_id && user.managedTeamIds?.includes(task.team_id)) return true;
+  if (task.team_id && user.viewTeamIds?.includes(task.team_id)) return true;
   if ((task.task_assignments || []).some((a) => a.employee_id === user.id && !a.unassigned_at)) return true;
   return (task.task_dependencies || []).some(
-    (d) => d.allocated_employee_id === user.id || d.assigned_by === user.id || user.managedTeamIds?.includes(d.dependency_team_id)
+    (d) => d.allocated_employee_id === user.id || d.assigned_by === user.id || user.viewTeamIds?.includes(d.dependency_team_id)
   );
 }
 
@@ -63,4 +65,17 @@ function managesTeam(user, teamId) {
   return !!teamId && !!user.managedTeamIds?.includes(teamId);
 }
 
-module.exports = { hasFullVisibility, hasFullControl, taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, managesTeam };
+/** May the user change this employee's records (work logs, leave)? employee: { employee_id, team_id } */
+const managesEmployee = (user, employee) => employee.employee_id !== user.id && managesTeam(user, employee.team_id);
+
+/** Employees whose work the user may see: themselves plus the teams they manage or are Scrum Master of. */
+function employeeScopeWhere(user) {
+  if (hasFullVisibility(user)) return {};
+  const or = [{ employee_id: user.id }];
+  if (user.viewTeamIds?.length) or.push({ team_id: { in: user.viewTeamIds } });
+  return { OR: or };
+}
+
+module.exports = {
+  managesEmployee,
+  employeeScopeWhere, hasFullVisibility, hasFullControl, taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, managesTeam };

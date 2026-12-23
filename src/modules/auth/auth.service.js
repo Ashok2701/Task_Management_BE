@@ -46,7 +46,8 @@ async function profile(employeeId) {
     role: auth.role,
     managed_team_ids: auth.managedTeamIds,
     permissions: [...(ROLE_PERMISSIONS[auth.role] || [])],
-    modules: modulesFor(auth),
+    viewable_team_ids: auth.viewTeamIds,
+    modules: await modulesFor(auth),
   };
 }
 

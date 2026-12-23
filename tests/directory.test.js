@@ -25,7 +25,7 @@ describe('Employee & team directory', () => {
     const res = await as(org.users.john).get('/api/v1/roles');
     expect(res.status).toBe(200);
     const byName = Object.fromEntries(res.body.data.map((r) => [r.role_name, r.api_role]));
-    expect(byName).toMatchObject({ 'Team Lead': 'TEAM_LEAD', Administrator: 'SUPER_ADMIN', Admin: 'ADMIN', 'Project Manager': 'MANAGEMENT', Employee: 'EMPLOYEE' });
+    expect(byName).toMatchObject({ 'Team Lead': 'TEAM_LEAD', SuperAdmin: 'SUPER_ADMIN', Administrator: 'ADMIN', 'Project Manager': 'MANAGEMENT', Employee: 'EMPLOYEE' });
   });
 
   test('only admin can create employees (with optional login)', async () => {

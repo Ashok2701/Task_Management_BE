@@ -3,7 +3,7 @@
 /**
  * Explains why a login works or fails, straight from the database (read-only).
  *
- *   node scripts/check-login.js --email naveen@tema.local --password 1234
+ *   node scripts/check-login.js --email naveen@tema-systems.com --password 1234
  *   node scripts/check-login.js --all --password 1234      (every employee that has a login record)
  *
  * Runs inside a READ ONLY transaction – it cannot change anything.
@@ -22,7 +22,7 @@ async function main() {
   const password = arg('password') || '1234';
   const email = (arg('email') || '').trim().toLowerCase();
   const all = process.argv.includes('--all');
-  if (!email && !all) throw new Error('Give --email someone@tema.local (or --all)');
+  if (!email && !all) throw new Error('Give --email someone@tema-systems.com (or --all)');
 
   const url = new URL(process.env.DATABASE_URL);
   console.log(`Database: ${url.hostname}:${url.port}${url.pathname}`);
@@ -35,9 +35,9 @@ async function main() {
     const counts = (
       await db.query(`SELECT (SELECT count(*) FROM employees)::int AS employees,
                              (SELECT count(*) FROM employee_credentials)::int AS logins,
-                             (SELECT count(*) FROM employees WHERE email LIKE '%@tema.local')::int AS tema_local`)
+                             (SELECT count(*) FROM employees WHERE email NOT ILIKE '%@tema-systems.com')::int AS other_domain`)
     ).rows[0];
-    console.log(`employees: ${counts.employees}, with a password: ${counts.logins}, @tema.local emails: ${counts.tema_local}\n`);
+    console.log(`employees: ${counts.employees}, with a password: ${counts.logins}, emails outside @tema-systems.com: ${counts.other_domain}\n`);
 
     const rows = (
       await db.query(

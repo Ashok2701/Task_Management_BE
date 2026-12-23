@@ -12,6 +12,7 @@ module.exports = {
         dependency_team_id: id.optional(),
         allocated_employee_id: id.optional(),
         dependency_description: z.string().trim().min(3).max(10000),
+        reason: z.string().trim().max(4000).optional().nullable(),
         due_date: z.coerce.date().optional().nullable(),
       })
       .refine((v) => v.dependency_team_id || v.allocated_employee_id, {
@@ -28,6 +29,7 @@ module.exports = {
         allocated_employee_id: id.optional(),
         dependency_team_id: id.optional(),
         dependency_description: z.string().trim().min(3).max(10000).optional(),
+        reason: z.string().trim().max(4000).optional().nullable(),
         due_date: z.coerce.date().optional().nullable(),
       })
       .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),

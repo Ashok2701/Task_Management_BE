@@ -41,11 +41,11 @@ npm run db:check
 # 4. One-time, as the schema owner: add the login tables (additive only – see §2)
 psql "<your connection>" -v ON_ERROR_STOP=1 -f db/001_app_auth.sql
 
-# 4b. Optional: add the Admin and Management roles and the X3, Mobile and Full Stack teams
+# 4b. Add the roles and teams
 psql "<your connection>" -v ON_ERROR_STOP=1 -f db/002_roles_and_teams.sql
 
-# 5. Create the first Administrator (Super Admin) login (prompts for the password)
-npm run admin:create -- --email admin@yourcompany.com --name "Admin User"
+# 5. Create the first SuperAdmin login (prompts for the password)
+npm run admin:create -- --email admin@tema-systems.com --name "Admin User"
 
 # 6. Run
 npm run dev            # http://localhost:4000  ·  docs at http://localhost:4000/api/docs
@@ -89,7 +89,7 @@ prisma/
   seed.js                  # demo data for LOCAL databases only (refuses remote hosts)
 scripts/
   db-check.js              # read-only connection + schema check
-  create-admin.js          # first Administrator login
+  create-admin.js          # first SuperAdmin login
 src/
   server.js, app.js, routes.js
   config/                  # env validation, permissions (RBAC), roles (role_name → API role), prisma, logger
@@ -99,8 +99,8 @@ src/
   modules/<module>/        # *.routes / *.controller / *.service / *.validation
     auth, users (employees & roles), org (teams & departments), clients, projects (+ milestones),
     tasks, dependencies, issues, submissions, meetings (+ action items), calls, notifications,
-    attachments, reports, audit, settings, intake
-  jobs/                    # overdue reminders (in-process or `npm run worker`)
+    attachments, reports, audit, settings, intake, worklogs, queues, reminders, calendar
+  jobs/                    # overdue, daily-update and escalation reminders (in-process or `npm run worker`)
   docs/openapi.js          # OpenAPI 3.1 generated from the same zod schemas used for validation
 tests/                     # Jest + Supertest against a real PostgreSQL built from the reference DDL
 ```
@@ -113,18 +113,19 @@ Each request goes **route → middleware (auth, RBAC, validation) → controller
 
 ### Role mapping
 
-`tema_nexus.roles.role_name` is free text. `src/config/roles.js` maps it onto six API roles. An employee may hold several roles; the highest wins. The `team_lead_employee_id` of a team is always at least TEAM_LEAD.
+`tema_nexus.roles.role_name` is free text. `src/config/roles.js` maps it onto seven API roles. An employee may hold several roles; the highest wins. The `team_lead_employee_id` of a team is always at least TEAM_LEAD.
 
 | Your role_name | API role | In short |
 |---|---|---|
-| Administrator | SUPER_ADMIN | Everything, including settings, the audit trail and granting Admin |
-| Admin | ADMIN | Adds employees, teams, clients and projects; sees and manages all work |
-| Management, Project Manager | MANAGEMENT | Org-wide view of clients, employees, projects, tasks and reports (read only) |
-| *(Department Head)* | DEPARTMENT_HEAD | The teams of their department |
+| SuperAdmin | SUPER_ADMIN | Everything, including settings, the audit trail and granting Administrator |
+| Administrator | ADMIN | Adds employees, teams, clients and projects; sees and manages all work |
+| Management | MANAGEMENT | Sees and manages all clients, projects, tasks and employees; org-wide reports. No teams/departments, settings, audit trail or granting Admin |
+| *(Department Head, not in use)* | DEPARTMENT_HEAD | The teams of their department |
+| Scrum Master | SCRUM_MASTER | View only: tasks, daily reporting, blockers and reports of the teams given to them (`PUT /employees/{id}/scrum-teams`), plus reminders |
 | Team Lead (or being a team's lead) | TEAM_LEAD | Their own team's tasks, work status and daily updates |
 | Employee | EMPLOYEE | Their own tasks and the work they are involved in |
 
-`db/002_roles_and_teams.sql` adds the Admin and Management roles and the X3, Mobile and Full Stack teams if they are missing (additive, safe to re-run). Matching ignores case, spaces and punctuation. Add aliases in `ALIASES` if you introduce new role names. `GET /api/v1/roles` shows the mapping.
+`db/002_roles_and_teams.sql` adds these roles and the X3, Full Stack, Mobile, QA and Functional teams if they are missing. A database from before 23 December 2026 used "Administrator" for full access and "Admin" for the limited admin: run `db/009_roles_and_teams.sql` before starting this version. Matching ignores case, spaces and punctuation. Add aliases in `ALIASES` if you introduce new role names. `GET /api/v1/roles` shows the mapping.
 
 ### Modules per role (for the frontend)
 
@@ -133,10 +134,14 @@ Each request goes **route → middleware (auth, RBAC, validation) → controller
 | Module | Employee | Team Lead | Management | Admin | Super Admin |
 |---|:-:|:-:|:-:|:-:|:-:|
 | Dashboard | own | team | org | org | org |
-| Tasks, dependencies, issues, daily updates, meetings, calls, notifications | own | team | org (view) | org | org |
+| Tasks, queues, work logs, dependencies, issues, daily updates, meetings, calls, notifications | own | team | org | org | org |
 | Team work status, reports, intake | – | ✓ | ✓ | ✓ | ✓ |
-| Clients, projects, employees, teams | – | – | view | manage | manage |
+| Reminders, leave & holidays | – | ✓ | ✓ | ✓ | ✓ |
+| Clients, projects, employees | – | – | manage | manage | manage |
+| Teams | – | – | view | manage | manage |
 | Audit trail, settings | – | – | – | – | ✓ |
+
+A Scrum Master has the Team Lead's modules without intake and leave. A Super Admin can hide modules per role with the setting `modules.hiddenByRole`; hiding never changes what the API allows.
 
 ### Permissions and scope
 
@@ -147,16 +152,20 @@ Each request goes **route → middleware (auth, RBAC, validation) → controller
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Create tasks, post updates, raise dependencies and issues, upload | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Task visibility | involved + own team | + led teams, + deps on them | + all teams in dept | all | all | all |
-| Edit or assign any task | own tasks | + led teams | + dept teams | only where involved | all | all |
-| Verify & close main task | creator only | creator only | creator only | creator only | ✓ | ✓ |
+| Edit or assign any task | own tasks | + led teams | + dept teams | all | all | all |
+| Verify & close main task | creator or reviewer | creator or reviewer | creator or reviewer | ✓ | ✓ | ✓ |
 | Client contact details | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Create or edit clients and projects | – | project manager | ✓ | – | ✓ | ✓ |
+| Create or edit clients and projects | – | project manager | ✓ | ✓ | ✓ | ✓ |
 | Missing submissions, team dashboard, team reports | – | ✓ (led) | ✓ (dept) | ✓ | ✓ | ✓ |
 | Management dashboard, org reports, all intake | – | – | – | ✓ | ✓ | ✓ |
-| Delete tasks | – | – | ✓ | – | ✓ | ✓ |
-| Employees, logins, roles, teams, departments | – | – | – | – | ✓ | ✓ |
-| Grant Admin/Administrator, change an Admin account | – | – | – | – | – | ✓ |
+| Delete tasks | – | – | ✓ | ✓ | ✓ | ✓ |
+| Send reminders, record leave of their people | – | ✓ (led) | ✓ (dept) | ✓ | ✓ | ✓ |
+| Employees, logins, roles | – | – | – | ✓ | ✓ | ✓ |
+| Teams, departments | – | – | – | – | ✓ | ✓ |
+| Grant SuperAdmin/Administrator, change such an account | – | – | – | – | – | ✓ |
 | Audit logs, application settings | – | – | – | – | – | ✓ |
+
+The Scrum Master column and every single permission are in **[docs/INTEGRATION.md](docs/INTEGRATION.md)** §4, and live at `GET /meta/role-permissions`.
 
 ---
 
@@ -174,11 +183,12 @@ Each request goes **route → middleware (auth, RBAC, validation) → controller
 - Assigning a New task moves it to Assigned. A progress update on a New/Assigned task moves it to In Progress.
 - `Blocked` needs a `blocker_reason` (stored in `blocker_reason`, `is_blocked = true`).
 - Assignees hand back with `Ready_for_Testing`, which notifies the creator. `Testing` records `tested_by/tested_at`.
-- Only the **creator** (or Admin) can set `Completed`, and only with no open dependencies (`409 TASK_HAS_OPEN_ITEMS`). This sets `percentage_completed = 100`, `actual_completion_date`, `closed_by`, `closed_at`.
+- Allowed transitions and who may make them are defined once in `src/modules/tasks/lifecycle.js` and published at `GET /meta/task-lifecycle`; anything else returns `409 INVALID_TRANSITION`.
+- Only the **creator**, the named **reviewer** (`reviewer_id`, while they are not the assignee), Management or Admin can set `Completed`, and only with no open dependencies (`409 TASK_HAS_OPEN_ITEMS`). This sets `percentage_completed = 100`, `actual_completion_date`, `closed_by`, `closed_at`.
 
 ### 5.3 Assignments
 
-`tasks.assigned_to` is the owner; `task_assignments` keeps the history. `POST /tasks/{id}/assign { employee_id }` changes the owner and closes the previous owner's row; `{ employee_id, primary: false }` adds a contributor.
+`tasks.assigned_to` is the owner; `task_assignments` keeps the history. `POST /tasks/{id}/assign { employee_id }` changes the owner and closes the previous owner's row; `{ employee_id, primary: false }` adds a contributor. `POST /tasks/{id}/transfer { team_id, reason }` hands the task to another team (`task_team_transfers`); the id, number, creator and history stay. `POST /tasks/{id}/claim` lets an employee take an unassigned task of their own team.
 
 ### 5.4 Cross-team dependencies (John → Paul / X3)
 
@@ -207,11 +217,13 @@ John (Full Stack) owns TSK-…42 ──POST /tasks/{id}/dependencies { allocated
 - In-app rows in `notifications` (Unread / Read / Archived). `GET /notifications/unread-count` for the badge.
 - Per-event preferences in `notification_preferences` (`in_app_enabled`, `email_enabled`, `whatsapp_enabled`), via `/notifications/preferences`.
 - Email and WhatsApp channels are disabled by default; when enabled they are sent after the transaction commits. WhatsApp needs a phone number per employee, which `employees` doesn't have yet.
+- **Manual reminders:** `POST /reminders` (Scrum Master, Team Lead and above). `reminder_log` allows the same reminder once per person and day.
+- **Scheduled reminders** (`src/jobs/reminder.job.js`) for missing daily updates and long overdue tasks are off until enabled in the settings `reminders.dailyUpdate` and `reminders.escalation`. People on leave, weekly days off and holidays (`/calendar`) are skipped.
 - **Overdue reminders** (`src/jobs/overdue.job.js`) notify assignee, creator and team lead for overdue tasks and dependencies, at most once per `OVERDUE_RENOTIFY_HOURS`.
 
 ### 5.7 Daily submissions, meetings, calls
 
-- **Daily submission:** one per employee per day (completed work, work in progress, new tasks, blockers, dependencies, plan for tomorrow). Re-submitting replaces it. Optional `task_updates[]` are written to each task. `GET /submissions/missing` lists who hasn't submitted.
+- **Daily submission:** one per employee per day (completed work, work in progress, new tasks, blockers, dependencies, plan for tomorrow). Re-submitting edits it. `task_updates[]` holds the day's work entries; they are saved to `task_updates`, the only place hours are stored, and sending them again updates the same entries. See INTEGRATION.md §5. `GET /submissions/missing` lists who hasn't submitted.
 - **Meetings:** participants with attendance, minutes, action items (`completed: true` sets `completed_at`). `POST /action-items/{id}/convert-to-task` creates a task (source `Meeting`).
 - **Calls:** call log with direction, contact, duration and notes; `POST /calls/{id}/convert-to-task` (source `Call`).
 
@@ -242,7 +254,7 @@ John (Full Stack) owns TSK-…42 ──POST /tasks/{id}/dependencies { allocated
 | 401 | `UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`, `TOKEN_REUSED`, `INVALID_CREDENTIALS`, `INVALID_SIGNATURE` | Authentication |
 | 403 | `FORBIDDEN` | Role or permission doesn't allow it |
 | 404 | `NOT_FOUND`, `ROUTE_NOT_FOUND` | Missing, or not visible to you |
-| 409 | `CONFLICT`, `UNIQUE_CONSTRAINT`, `DUPLICATE_SUSPECTED`, `TASK_HAS_OPEN_ITEMS`, `LEAD_ACCEPTANCE_REQUIRED` | State or duplicate conflicts |
+| 409 | `CONFLICT`, `UNIQUE_CONSTRAINT`, `DUPLICATE_SUSPECTED`, `TASK_HAS_OPEN_ITEMS`, `LEAD_ACCEPTANCE_REQUIRED`, `INVALID_TRANSITION`, `ALREADY_CLAIMED`, `CONCURRENT_CHANGE`, `DAILY_HOURS_EXCEEDED`, `ENTRY_VOIDED`, `IDEMPOTENCY_KEY_REUSED`, `ALREADY_ESCALATED` | State or duplicate conflicts |
 | 413 / 415 | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE` | Uploads |
 | 422 | `VALIDATION_ERROR` | Schema validation |
 | 423 | `ACCOUNT_LOCKED` | Too many wrong passwords (`LOGIN_MAX_FAILED`, `LOGIN_LOCK_MINUTES`) |
@@ -254,7 +266,7 @@ John (Full Stack) owns TSK-…42 ──POST /tasks/{id}/dependencies { allocated
 
 ```http
 POST /api/v1/auth/login
-{ "email": "john@company.com", "password": "…" }
+{ "email": "john@tema-systems.com", "password": "…" }
 → { "accessToken", "refreshToken", "employee": { "employee_id", "employee_name", "team": {…} }, "role": "EMPLOYEE", "managed_team_ids": [], "permissions": [...] }
 
 POST /api/v1/tasks
@@ -323,7 +335,7 @@ npm test            # 98 integration tests
 
 The test database name must end in `_test`; the setup refuses anything else. Suites cover auth and lockout, role mapping, RBAC and visibility, employees/teams/clients/projects, the task lifecycle and trigger-written history, the duplicate guard, the full John → Paul dependency workflow (including trigger notifications), issues, notifications and preferences, overdue reminders, daily submissions, meetings, calls, uploads, dashboards and view-based reports, settings, webhooks and the intake review flow, and OpenAPI validity.
 
-**Local sandbox:** `docker compose up --build` starts PostgreSQL with the tema_nexus schema preloaded and the API. Then `docker compose exec api node prisma/seed.js` for demo data (`admin@tema.local` / `SEED_PASSWORD`). The seed refuses non-local databases.
+**Local sandbox:** `docker compose up --build` starts PostgreSQL with the tema_nexus schema preloaded and the API. Then `docker compose exec api node prisma/seed.js` for demo data (`admin@tema-systems.com` / `SEED_PASSWORD`). The seed refuses non-local databases.
 
 ---
 
@@ -332,7 +344,7 @@ The test database name must end in `_test`; the setup refuses anything else. Sui
 Full step-by-step guide: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** (database settings, PM2 or Docker, nginx + HTTPS, updates, Windows).
 
 1. Set `DATABASE_URL` (`…?schema=tema_nexus`; URL-encode special characters in the password; add `&sslmode=require` for managed databases), JWT secrets, `CORS_ORIGINS`, `NODE_ENV=production`, `TRUST_PROXY=1`.
-2. Run `db/001_app_auth.sql` (and optionally `db/002_roles_and_teams.sql`) once on the database, then `npm run admin:create`.
+2. Run `db/001_app_auth.sql` (and optionally `db/002_roles_and_teams.sql`), then `db/007_task_planning.sql`, `db/008_work_management.sql` and `db/009_roles_and_teams.sql` once on the database (`npm run db:check` shows what is missing), then `npm run admin:create`.
 3. `npm ci --omit=dev` (runs `prisma generate`), then `pm2 start ecosystem.config.js --env production` (API + one job worker) or `docker compose -f deploy/docker-compose.prod.yml up -d --build`. Health check: `GET /health`.
 4. Put nginx in front (`deploy/nginx.conf`) with a certificate from certbot.
 5. No migrations run at startup or on release. Schema changes are made in the database, then reflected with `npx prisma db pull` (review the diff – relation names are hand-tuned).
@@ -342,10 +354,11 @@ Full step-by-step guide: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** (database 
 
 ## 12. Connecting the React frontend
 
+- **Start with [docs/INTEGRATION.md](docs/INTEGRATION.md)**: which endpoint each screen uses, lifecycle rules, permission matrix and examples.
 - Set `CORS_ORIGINS` to the frontend origin(s).
 - Keep the access token in memory; on `401 TOKEN_EXPIRED`, call `/auth/refresh` once and retry.
 - Load screens from `GET /me/modules` (or `modules` in `/auth/me`); use `role`, `managed_team_ids` and `permissions` for finer UI choices. The API still enforces every rule.
-- Task detail returns `permissions.can_edit`, `can_assign`, `can_close`, `can_change_status`.
+- Task detail (and lists with `include_permissions=true`) return `permissions`, including `allowed_transitions`: show buttons from that.
 - Load `GET /meta/enums` once for dropdown labels.
 - Poll `GET /notifications/unread-count` for the bell badge.
 - Generate a typed client from `docs/openapi.json` (e.g. `npx openapi-typescript docs/openapi.json -o src/api/schema.d.ts`).
@@ -370,6 +383,6 @@ node scripts\import-standup.js --file data\standup.csv --client-map data\client-
 - Missing clients are created (`--no-create-clients` to skip). Merge spellings in `data\client-map.csv`.
 - The project column is free text, so tasks only get a project when it matches an existing one (or `--project-map`);
   otherwise the value is kept in the task description. `--create-projects` creates them instead.
-- Teams: X3Developer / X3 Functional -> X3, FullStack / AI Developer -> Full Stack, MobileApp -> Mobile,
+- Teams: X3Developer -> X3, X3 Functional -> Functional, FullStack / AI Developer -> Full Stack, MobileApp -> Mobile,
   SoftwareTester / QualityAnalyst / QA Lead -> QA (created if missing).
 - Safe to re-run: imported rows are skipped, rejected rows are retried, submissions typed in the app are never overwritten.

@@ -40,7 +40,7 @@ async function reviewersFor(teamLeadId) {
 
 // role_name values are free text; match the common Admin/PMO spellings
 function adminRoleNames() {
-  return ['Admin', 'ADMIN', 'admin', 'PMO', 'Admin/PMO', 'Admin / PMO', 'Administrator', 'Super Admin', 'System Admin', ...ALIASES.ADMIN, ...ALIASES.SUPER_ADMIN];
+  return ['Admin', 'ADMIN', 'admin', 'PMO', 'Admin/PMO', 'Admin / PMO', 'Administrator', 'SuperAdmin', 'Super Admin', 'System Admin', ...ALIASES.ADMIN, ...ALIASES.SUPER_ADMIN];
 }
 
 async function buildDraft(message, analysis, extra = {}) {

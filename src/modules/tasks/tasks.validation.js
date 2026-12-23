@@ -14,11 +14,20 @@ const core = {
   client_id: id.optional().nullable(),
   project_id: id.optional().nullable(),
   team_id: id.optional().nullable(),
+  reviewer_id: id.optional().nullable(),
   priority: zEnum('task_priority').optional(),
   task_date: date.optional(),
   due_date: date.optional().nullable(),
   dependency_available: z.boolean().optional(),
   percentage_completed: percent.optional(),
+};
+const hours = z.coerce.number().min(0).max(10000);
+// Planning (db/007_task_planning.sql): estimate, remaining effort, expected completion, next activity
+const planning = {
+  estimated_hours: hours.optional().nullable(),
+  remaining_hours: hours.optional().nullable(),
+  expected_completion_date: date.optional().nullable(),
+  next_action: z.string().trim().max(4000).optional().nullable(),
 };
 const datesOk = (v) => !v.due_date || !v.task_date || v.due_date >= v.task_date;
 const datesMsg = { message: 'due_date must be on or after task_date', path: ['due_date'] };
@@ -37,14 +46,25 @@ module.exports = {
       team_id: id.optional(),
       assigned_to: id.optional(),
       created_by: id.optional(),
+      reviewer_id: id.optional(),
       is_blocked: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
-      view: z.enum(['all', 'assigned', 'created', 'team', 'dependencies', 'verification']).default('all'),
+      // dashboard drill-down: same definitions as the dashboard counts (see BUCKETS in tasks.service)
+      bucket: z.enum(['all', 'open', 'completed', 'in_progress', 'new', 'on_hold', 'blocked', 'overdue']).optional(),
+      department_id: id.optional(),
+      no_team: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+      no_client: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+      view: z.enum(['all', 'assigned', 'created', 'team', 'dependencies', 'verification', 'team_open', 'team_unassigned', 'claimable', 'incoming_dependencies']).default('all'),
       overdue: z.enum(['true', 'false']).optional(),
       due_from: date.optional(),
       due_to: date.optional(),
       task_date_from: date.optional(),
       task_date_to: date.optional(),
-      sort: z.enum(['created_at', 'updated_at', 'due_date', 'task_date', 'priority', 'task_number']).default('created_at'),
+      created_from: z.iso.date().optional(),
+      created_to: z.iso.date().optional(),
+      completed_from: z.iso.date().optional(),
+      completed_to: z.iso.date().optional(),
+      include_permissions: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+      sort: z.enum(['created_at', 'updated_at', 'due_date', 'task_date', 'priority', 'task_number', 'closed_at']).default('created_at'),
       order: z.enum(['asc', 'desc']).default('desc'),
     }),
   },
@@ -53,6 +73,7 @@ module.exports = {
     body: z
       .object({
         ...core,
+        ...planning,
         assigned_to: id.optional().nullable(),
         assignment_note: z.string().trim().max(2000).optional(),
         status: z.enum(['Draft', 'New']).optional(),
@@ -71,10 +92,10 @@ module.exports = {
   update: {
     params: idParam,
     body: z
-      .object({ ...core, confirm_duplicate: z.boolean().optional() })
+      .object({ ...core, ...planning, confirm_duplicate: z.boolean().optional(), transfer_reason: z.string().trim().min(3).max(4000).optional() })
       .partial()
       .refine(datesOk, datesMsg)
-      .refine((v) => Object.keys(v).filter((k) => k !== 'confirm_duplicate').length > 0, 'At least one field is required'),
+      .refine((v) => Object.keys(v).filter((k) => !['confirm_duplicate', 'transfer_reason'].includes(k)).length > 0, 'At least one field is required'),
   },
   changeStatus: {
     params: idParam,
@@ -84,15 +105,19 @@ module.exports = {
       blocker_reason: z.string().trim().max(4000).optional(),
     }),
   },
-  addUpdate: {
+  planning: {
+    params: idParam,
+    body: z.object(planning).refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
+  },
+  transfer: {
     params: idParam,
     body: z.object({
-      update_text: z.string().trim().min(1).max(10000),
-      progress_percentage: percent.optional(),
-      hours_spent: z.coerce.number().min(0).max(24).optional(),
+      team_id: id,
+      reason: z.string().trim().min(3).max(4000),
+      assigned_to: id.optional().nullable(),
+      keep_previous_owner: z.boolean().optional().default(false),
     }),
   },
-  listUpdates: { params: idParam, query: z.object(paginationQuery) },
   assign: {
     params: idParam,
     body: z.object({

@@ -24,17 +24,16 @@ async function role(name) {
 async function main() {
   const passwordHash = await bcrypt.hash(PASSWORD, Number(process.env.BCRYPT_ROUNDS || 12));
   const roles = {};
-  for (const r of ['Administrator', 'Employee', 'Project Manager', 'Team Lead']) roles[r] = await role(r);
+  for (const r of ['SuperAdmin', 'Administrator', 'Management', 'Team Lead', 'Scrum Master', 'Employee']) roles[r] = await role(r);
 
   const dept = async (department_name) =>
     prisma.departments.upsert({ where: { department_name }, update: {}, create: { department_name } });
   const team = async (team_name, department_id) =>
     prisma.teams.upsert({ where: { team_name }, update: {}, create: { team_name, department_id } });
 
-  const eng = await dept('Engineering');
-  const erp = await dept('ERP Solutions');
-  const fs = await team('Full Stack Team', eng.department_id);
-  const x3 = await team('X3 Team', erp.department_id);
+  const erp = await dept('ERP'); // all teams belong to one department
+  const fs = await team('Full Stack', erp.department_id);
+  const x3 = await team('X3', erp.department_id);
 
   const person = async (employee_code, employee_name, email, roleName, extra = {}) => {
     const e = await prisma.employees.upsert({ where: { email }, update: {}, create: { employee_code, employee_name, email, ...extra } });
@@ -43,12 +42,12 @@ async function main() {
     return e;
   };
 
-  await person('E0001', 'PMO Admin', 'admin@tema.local', 'Administrator');
-  await person('E0002', 'Priya PM', 'pm@tema.local', 'Project Manager', { department_id: eng.department_id });
-  const fsLead = await person('E0003', 'Full Stack Lead', 'fs.lead@tema.local', 'Team Lead', { team_id: fs.team_id, department_id: eng.department_id });
-  const x3Lead = await person('E0004', 'X3 Lead', 'x3.lead@tema.local', 'Team Lead', { team_id: x3.team_id, department_id: erp.department_id });
-  await person('E0005', 'John Doe', 'john@tema.local', 'Employee', { team_id: fs.team_id, department_id: eng.department_id, reporting_manager_id: fsLead.employee_id });
-  await person('E0006', 'Paul Smith', 'paul@tema.local', 'Employee', { team_id: x3.team_id, department_id: erp.department_id, reporting_manager_id: x3Lead.employee_id });
+  await person('E0001', 'PMO Admin', 'admin@tema-systems.com', 'SuperAdmin');
+  await person('E0002', 'Priya PM', 'pm@tema-systems.com', 'Management', { department_id: erp.department_id });
+  const fsLead = await person('E0003', 'Full Stack Lead', 'fs.lead@tema-systems.com', 'Team Lead', { team_id: fs.team_id, department_id: erp.department_id });
+  const x3Lead = await person('E0004', 'X3 Lead', 'x3.lead@tema-systems.com', 'Team Lead', { team_id: x3.team_id, department_id: erp.department_id });
+  await person('E0005', 'John Doe', 'john@tema-systems.com', 'Employee', { team_id: fs.team_id, department_id: erp.department_id, reporting_manager_id: fsLead.employee_id });
+  await person('E0006', 'Paul Smith', 'paul@tema-systems.com', 'Employee', { team_id: x3.team_id, department_id: erp.department_id, reporting_manager_id: x3Lead.employee_id });
 
   await prisma.teams.update({ where: { team_id: fs.team_id }, data: { team_lead_employee_id: fsLead.employee_id } });
   await prisma.teams.update({ where: { team_id: x3.team_id }, data: { team_lead_employee_id: x3Lead.employee_id } });
@@ -64,7 +63,7 @@ async function main() {
     create: { project_code: 'COKE-ERP', project_name: 'Coke ERP Rollout', client_id: coke.client_id, project_manager_id: fsLead.employee_id },
   });
 
-  console.log(`Seeded demo org. Log in as admin@tema.local / ${PASSWORD} (change it).`);
+  console.log(`Seeded demo org. Log in as admin@tema-systems.com / ${PASSWORD} (change it).`);
 }
 
 main()

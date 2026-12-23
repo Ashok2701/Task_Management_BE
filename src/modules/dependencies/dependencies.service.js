@@ -9,6 +9,7 @@
  *   → it shows in Paul's list (scope=assigned) and the X3 lead's list (scope=team)
  *   → John keeps visibility (assigned_by + task owner); Management sees everything
  *  Paul moves it Assigned → Acknowledged → In Progress → (Blocked) → Completed.
+ *  A Team Lead can acknowledge before anyone is allocated; work itself needs an allocated employee.
  *  Completing a dependency NEVER closes T – John is asked to verify and close T himself.
  *
  *  Team Lead acceptance is off unless the setting dependency.requireLeadAcceptance
@@ -26,6 +27,7 @@ const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeMini, clientMini, teamMini } = require('../../utils/sanitize');
 const { canEditTask, managesTeam, hasFullVisibility, taskVisibilityWhere, canViewTask } = require('../../utils/scope');
 const { label } = require('../../utils/enums');
+const { asDate, businessDate } = require('../../utils/dates');
 const tasks = require('../tasks/tasks.service');
 
 const { EVENTS } = notifications;
@@ -61,6 +63,7 @@ const include = {
   },
   allocated_employee: { select: employeeMini },
   assigner: { select: employeeMini },
+  acknowledger: { select: employeeMini },
   dependency_team: { select: { ...teamMini, team_lead_employee_id: true } },
 };
 
@@ -95,7 +98,7 @@ const isRequesterSide = (user, dep, task) => dep.assigned_by === user.id || canE
 /** Records a dependency note on the main task's update feed. */
 function logOnTask(tx, user, dep, text) {
   return tx.task_updates.create({
-    data: { task_id: dep.main_task_id, employee_id: user.id, update_text: text.slice(0, 10000), update_source: 'Manual' },
+    data: { task_id: dep.main_task_id, employee_id: user.id, update_text: text.slice(0, 10000), update_source: 'Manual', entry_type: 'System', work_date: asDate(businessDate()) },
   });
 }
 
@@ -130,6 +133,9 @@ async function create(user, taskId, body, ctx) {
 
   const needsAcceptance = await requiresLeadAcceptance(teamId);
   const dep = await withActor(user, async (tx) => {
+    // the task cannot be closed between this check and the insert
+    await tasks.lockTask(tx, taskId);
+    if (tasks.CLOSED.includes((await tasks.loadTask(taskId, tx)).status)) throw ApiError.conflict('Cannot add a dependency to a closed task');
     const d = await tx.task_dependencies.create({
       data: {
         main_task_id: taskId,
@@ -137,6 +143,7 @@ async function create(user, taskId, body, ctx) {
         // with lead acceptance on, the lead allocates (= accepts) later
         allocated_employee_id: needsAcceptance ? null : employee?.employee_id ?? null,
         dependency_description: body.dependency_description,
+        reason: body.reason ?? null,
         assigned_by: user.id,
         due_date: body.due_date ?? null,
       },
@@ -147,7 +154,7 @@ async function create(user, taskId, body, ctx) {
       tx,
       user,
       d,
-      `Dependency raised on ${team.team_name}${employee && !needsAcceptance ? ` (${employee.employee_name})` : ''}: ${body.dependency_description}` +
+      `Dependency raised on ${team.team_name}${employee && !needsAcceptance ? ` (${employee.employee_name})` : ''}: ${body.dependency_description}${body.reason ? ` (reason: ${body.reason})` : ''}` +
         (needsAcceptance ? ' – awaiting Team Lead acceptance' : '')
     );
     await audit.record(
@@ -172,7 +179,7 @@ async function list(user, q) {
       and.push({ assigned_by: user.id });
       break;
     case 'team': {
-      const teams = hasFullVisibility(user) ? null : user.managedTeamIds || [];
+      const teams = hasFullVisibility(user) ? null : user.viewTeamIds || [];
       if (teams && !teams.length) throw ApiError.forbidden('You do not manage a team');
       if (q.team_id && teams && !teams.includes(q.team_id)) throw ApiError.forbidden('You do not manage this team');
       if (q.team_id) and.push({ dependency_team_id: q.team_id });
@@ -185,7 +192,7 @@ async function list(user, q) {
           OR: [
             { allocated_employee_id: user.id },
             { assigned_by: user.id },
-            { dependency_team_id: { in: user.managedTeamIds || [] } },
+            { dependency_team_id: { in: user.viewTeamIds || [] } },
             { main_task: taskVisibilityWhere(user) },
           ],
         });
@@ -238,7 +245,8 @@ async function allocate(user, dep, employeeId, ctx, action = 'DEPENDENCY_ALLOCAT
       where: { dependency_id: dep.dependency_id },
       data: {
         allocated_employee_id: employee.employee_id,
-        ...(dep.allocated_employee_id && dep.allocated_employee_id !== employee.employee_id ? { status: 'Assigned', assigned_at: new Date() } : {}),
+        ...(dep.allocated_employee_id && dep.allocated_employee_id !== employee.employee_id ? { status: 'Assigned', assigned_at: new Date(), acknowledged_at: null, acknowledged_by: null }
+          : {}),
       },
       include,
     });
@@ -309,13 +317,14 @@ async function changeStatus(user, id, { status, note }, ctx) {
     if (!isRequesterSide(user, dep, task)) throw ApiError.forbidden('Only the requester or task owner can do this');
   } else if (ASSIGNEE_SIDE.has(status)) {
     if (!isAssigneeSide(user, dep)) throw ApiError.forbidden('Only the allocated employee or their Team Lead can do this');
-    if (!dep.allocated_employee_id) {
+    if (!dep.allocated_employee_id && status !== 'Acknowledged') {
       throw ApiError.conflict('The Team Lead must accept/allocate this dependency before work can start', undefined, 'LEAD_ACCEPTANCE_REQUIRED');
     }
   }
   if (status === 'Blocked' && !note) throw ApiError.badRequest('A note is required when blocking');
 
   const patch = { status };
+  if (status === 'Acknowledged') Object.assign(patch, { acknowledged_at: new Date(), acknowledged_by: user.id });
   if (status === 'Completed' || status === 'Cancelled') patch.completed_at = new Date();
   if (reopening) patch.completed_at = null;
 
@@ -393,12 +402,15 @@ async function update(user, id, body, ctx) {
 
   const patch = {};
   if (body.dependency_description !== undefined) patch.dependency_description = body.dependency_description;
+  if (body.reason !== undefined) patch.reason = body.reason;
   if (body.due_date !== undefined) patch.due_date = body.due_date;
   if (body.dependency_team_id && body.dependency_team_id !== dep.dependency_team_id) {
     if (!requester) throw ApiError.forbidden('Only the requester can move a dependency to another team');
     patch.dependency_team_id = body.dependency_team_id;
     patch.allocated_employee_id = null;
     patch.status = 'Assigned';
+    patch.acknowledged_at = null;
+    patch.acknowledged_by = null;
   }
 
   let result = dep;
@@ -419,7 +431,7 @@ async function update(user, id, body, ctx) {
           tx
         );
       }
-      await audit.record(ctx, { action: 'DEPENDENCY_UPDATE', entityType: 'task_dependency', entityId: id, before: dep, after: patch }, tx);
+      await audit.record(ctx, { action: 'DEPENDENCY_UPDATE', entityType: 'task_dependency', entityId: id, before: Object.fromEntries(Object.keys(patch).map((k) => [k, dep[k]])), after: patch }, tx);
       return d;
     });
   }

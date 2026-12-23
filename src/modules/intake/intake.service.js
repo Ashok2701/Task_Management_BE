@@ -19,6 +19,7 @@ const { withActor } = require('../../utils/db');
 const { canViewTask, managesTeam } = require('../../utils/scope');
 const { employeeMini, clientMini } = require('../../utils/sanitize');
 const tasks = require('../tasks/tasks.service');
+const worklogs = require('../worklogs/worklogs.service');
 
 const OPEN = ['Received', 'Pending_Review', 'Draft_Created', 'Awaiting_Confirmation'];
 const DONE = ['Confirmed', 'Linked', 'Ignored', 'Duplicate'];
@@ -227,7 +228,7 @@ async function merge(user, key, id, { task_id: taskId, note }, ctx) {
   await tasks.getVisibleTask(user, taskId);
   const text = `${s.label} from ${row.draft_payload?.sender_name || row.sender || 'unknown'} (${row.received_at.toISOString()}):\n${row.message_content}${note ? `\n\nNote: ${note}` : ''}`;
   await withActor(user, async (tx) => {
-    await tasks.addUpdate(user, taskId, { update_text: text.slice(0, 10000) }, ctx, { source: s.work, tx });
+    await worklogs.add(user, taskId, { update_text: text.slice(0, 10000) }, ctx, { source: s.work, entryType: 'System', tx });
     await tx[s.model].update({
       where: { [s.idField]: id },
       data: { processing_status: 'Linked', linked_task_id: taskId, confirmed_by: user.id, confirmed_at: new Date() },

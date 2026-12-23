@@ -9,6 +9,8 @@ module.exports = {
   update: async (req, res) => res.json({ data: await s.update(req.user, req.valid.params.id, req.body, req.auditCtx) }),
   setRoles: async (req, res) =>
     res.json({ data: await s.setRoles(req.user, req.valid.params.id, req.body.role_ids, req.auditCtx) }),
+  scrumTeams: async (req, res) => res.json({ data: await s.scrumTeams(req.valid.params.id) }),
+  setScrumTeams: async (req, res) => res.json({ data: await s.setScrumTeams(req.user, req.valid.params.id, req.body.team_ids, req.auditCtx) }),
   setPassword: async (req, res) => {
     await s.setPassword(req.user, req.valid.params.id, req.body.newPassword, req.auditCtx);
     res.status(204).end();

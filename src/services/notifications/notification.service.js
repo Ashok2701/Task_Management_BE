@@ -29,6 +29,12 @@ const EVENTS = Object.freeze({
   ISSUE_STATUS: 'issue.status',
   MEETING_INVITE: 'meeting.invite',
   ACTION_ITEM_ASSIGNED: 'action_item.assigned',
+  TASK_TRANSFERRED: 'task.transferred',
+  TASK_COMMENT: 'task.comment',
+  TASK_MENTION: 'task.mention',
+  TASK_ESCALATED: 'task.escalated',
+  SUBMISSION_MISSING: 'submission.missing',
+  REMINDER: 'reminder',
   DRAFT_PENDING_REVIEW: 'intake.draft',
 });
 

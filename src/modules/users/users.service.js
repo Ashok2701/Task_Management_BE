@@ -133,6 +133,38 @@ async function setRoles(actor, id, roleIds, ctx) {
   return get(actor, id);
 }
 
+/** Teams a Scrum Master may see. They only take effect while the employee holds the Scrum Master role. */
+async function scrumTeams(id) {
+  const e = await prisma.employees.findFirst({
+    where: { employee_id: id, deleted_at: null },
+    select: {
+      employee_roles: { select: { role: { select: { role_name: true } } } },
+      scrum_teams: { select: { team: { select: { team_id: true, team_name: true } } }, orderBy: { team: { team_name: 'asc' } } },
+    },
+  });
+  if (!e) throw ApiError.notFound('Employee');
+  return {
+    employee_id: id,
+    has_scrum_master_role: e.employee_roles.some((r) => effectiveRole([r.role.role_name]) === 'SCRUM_MASTER'),
+    teams: e.scrum_teams.map((t) => t.team),
+  };
+}
+
+async function setScrumTeams(actor, id, teamIds, ctx) {
+  if (actor.id === id) throw ApiError.badRequest('You cannot change your own access');
+  await assertManageable(actor, id);
+  const before = await scrumTeams(id);
+  const ids = [...new Set(teamIds)];
+  if ((await prisma.teams.count({ where: { team_id: { in: ids } } })) !== ids.length) throw ApiError.badRequest('Team not found');
+  await prisma.$transaction([
+    prisma.scrum_master_teams.deleteMany({ where: { employee_id: id, team_id: { notIn: ids } } }),
+    prisma.scrum_master_teams.createMany({ data: ids.map((team_id) => ({ employee_id: id, team_id, assigned_by: actor.id })), skipDuplicates: true }),
+  ]);
+  const after = await scrumTeams(id);
+  await audit.record(ctx, { action: 'SCRUM_TEAMS_CHANGE', entityType: 'employee', entityId: id, before: { teams: before.teams.map((t) => t.team_name) }, after: { teams: after.teams.map((t) => t.team_name) } });
+  return after;
+}
+
 async function setPassword(actor, id, newPassword, ctx) {
   await assertManageable(actor, id);
   const e = await prisma.employees.findUnique({ where: { employee_id: id }, select: { employee_id: true } });
@@ -154,4 +186,4 @@ async function remove(actor, id, ctx) {
 const listRoles = () => prisma.roles.findMany({ orderBy: { role_name: 'asc' } }).then((rows) =>
   rows.map((r) => ({ ...r, api_role: effectiveRole([r.role_name]) })));
 
-module.exports = { list, get, create, update, setRoles, setPassword, remove, listRoles };
+module.exports = { list, get, create, update, setRoles, scrumTeams, setScrumTeams, setPassword, remove, listRoles };

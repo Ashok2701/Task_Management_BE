@@ -9,6 +9,7 @@
  */
 const ROLES = Object.freeze({
   EMPLOYEE: 'EMPLOYEE',
+  SCRUM_MASTER: 'SCRUM_MASTER',
   TEAM_LEAD: 'TEAM_LEAD',
   DEPARTMENT_HEAD: 'DEPARTMENT_HEAD',
   MANAGEMENT: 'MANAGEMENT',
@@ -19,6 +20,7 @@ const ROLES = Object.freeze({
 // Higher number = broader authority. Used for "at least" checks.
 const ROLE_RANK = Object.freeze({
   EMPLOYEE: 1,
+  SCRUM_MASTER: 1.5, // sees more than an employee but, unlike a Team Lead, manages nothing
   TEAM_LEAD: 2,
   DEPARTMENT_HEAD: 3,
   MANAGEMENT: 4,
@@ -61,6 +63,10 @@ const P = Object.freeze({
   MEETING_WRITE: 'meeting:write',
 
   ATTACHMENT_WRITE: 'attachment:write',
+  COMMENT_WRITE: 'comment:write',
+
+  REMINDER_SEND: 'reminder:send',
+  CALENDAR_MANAGE: 'calendar:manage', // approved leave of managed teams; company holidays need full control
 
   REPORT_TEAM: 'report:team',
   REPORT_DEPARTMENT: 'report:department',
@@ -87,8 +93,13 @@ const base = [
   P.MEETING_READ,
   P.MEETING_WRITE,
   P.ATTACHMENT_WRITE,
+  P.COMMENT_WRITE,
   P.INTAKE_REVIEW, // employees can confirm drafts for themselves (service enforces scope)
 ];
+
+// Scrum Master: read-only view of the teams given to them (scrum_master_teams), their daily
+// reporting, blockers and reports, plus reminders. No assignment, administration or deletion.
+const scrumMaster = [...base, P.SUBMISSION_REVIEW, P.REPORT_TEAM, P.REMINDER_SEND];
 
 const teamLead = [
   ...base,
@@ -96,6 +107,8 @@ const teamLead = [
   P.CLIENT_READ_CONTACT,
   P.SUBMISSION_REVIEW,
   P.REPORT_TEAM,
+  P.REMINDER_SEND,
+  P.CALENDAR_MANAGE,
 ];
 
 const deptHead = [...teamLead, P.PROJECT_WRITE, P.CLIENT_WRITE, P.REPORT_DEPARTMENT, P.TASK_DELETE];
@@ -126,6 +139,7 @@ const superAdmin = Object.values(P);
 
 const ROLE_PERMISSIONS = Object.freeze({
   EMPLOYEE: new Set(base),
+  SCRUM_MASTER: new Set(scrumMaster),
   TEAM_LEAD: new Set(teamLead),
   DEPARTMENT_HEAD: new Set(deptHead),
   MANAGEMENT: new Set(management),

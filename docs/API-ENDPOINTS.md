@@ -14,6 +14,8 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | GET | `/auth/me` | Current employee, role, managed teams, permissions and modules | Bearer |  |
 | GET | `/me/modules` | Modules the frontend should load for this employee: path, scope (own/team/department/organisation) and allowed actions | Bearer |  |
 | POST | `/auth/change-password` | Change own password (invalidates existing tokens) | Bearer |  |
+| GET | `/meta/task-lifecycle` | Task statuses, allowed transitions, who may set each one and which need a reason | Bearer |  |
+| GET | `/meta/role-permissions` | Role and permission matrix: permissions, data scope and modules per role | Bearer |  |
 | GET | `/meta/enums` | Enum values with display labels ("In_Progress" → "In Progress") | Bearer |  |
 
 ## Directory
@@ -26,6 +28,8 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | PATCH | `/employees/{id}` | Update employee | Bearer | Admin: any field. Others: own employee_name only. |
 | DELETE | `/employees/{id}` | Soft-delete employee (sets deleted_at, revokes sessions) | Bearer | user:deactivate (Admin) |
 | PUT | `/employees/{id}/roles` | Replace employee roles (tema_nexus.roles ids) | Bearer | user:change_role (Admin, audited) |
+| GET | `/employees/{id}/scrum-teams` | Teams a Scrum Master may view | Bearer | user:change_role (Management, Admin) |
+| PUT | `/employees/{id}/scrum-teams` | Replace the teams a Scrum Master may view | Bearer | user:change_role (Management, Admin); never your own |
 | POST | `/employees/{id}/password` | Set / reset an employee login password | Bearer | user:update (Admin) |
 | GET | `/roles` | Roles with the API role each maps to | Bearer |  |
 | GET | `/teams` | List teams | Bearer |  |
@@ -72,12 +76,39 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | DELETE | `/tasks/{id}` | Soft-delete task | Bearer | task:delete (Department Head+) |
 | POST | `/tasks/{id}/status` | Change status / verify & close / reopen | Bearer |  |
 | GET | `/tasks/{id}/status-history` | Status history (task_status_history) | Bearer |  |
-| GET | `/tasks/{id}/history` | Full timeline: status changes, updates, audited edits | Bearer |  |
-| GET | `/tasks/{id}/updates` | Task updates | Bearer |  |
-| POST | `/tasks/{id}/updates` | Add an update (optionally progress % and hours) | Bearer |  |
+| GET | `/tasks/{id}/history` | Raw history: status changes, updates, audited edits (kept for existing screens; new screens use /timeline) | Bearer |  |
+| PUT | `/tasks/{id}/planning` | Set estimate, remaining hours, expected completion date and next action | Bearer |  |
 | GET | `/tasks/{id}/assignments` | Assignment history | Bearer |  |
 | POST | `/tasks/{id}/assign` | Assign owner (primary) or add contributor | Bearer | Team Lead of the task team, creator, or Management/Admin |
 | DELETE | `/tasks/{id}/assignments/{assignmentId}` | End an assignment | Bearer |  |
+
+## Collaboration
+
+| Method | Path | Description | Auth | Authorization rule |
+|---|---|---|---|---|
+| GET | `/tasks/{id}/timeline` | One chronological timeline: creation, assignments, transfers, dependencies, status, work, comments, files, verification | Bearer |  |
+| GET | `/tasks/{id}/comments` | Comments with their replies | Bearer |  |
+| POST | `/tasks/{id}/comments` | Comment or reply (parent_comment_id), with mentions | Bearer | Everyone who can see the task |
+| PATCH | `/tasks/{id}/comments/{commentId}` | Edit your own comment | Bearer | Author |
+| DELETE | `/tasks/{id}/comments/{commentId}` | Delete a comment (its place in the thread stays) | Bearer | Author, Management, Admin |
+| GET | `/tasks/{id}/mentionable` | Employees to offer after typing @ | Bearer |  |
+| POST | `/tasks/{id}/transfer` | Transfer the task to another team | Bearer | Task owner, creator, Team Lead of the task team, Management, Admin |
+| GET | `/tasks/{id}/transfers` | Transfer history | Bearer |  |
+
+## Queues
+
+| Method | Path | Description | Auth | Authorization rule |
+|---|---|---|---|---|
+| POST | `/tasks/{id}/claim` | Take an unassigned task of your own team | Bearer |  |
+| GET | `/queues` | All task queues of the signed-in employee with their counts and the request that lists each one | Bearer |  |
+
+## Reminders
+
+| Method | Path | Description | Auth | Authorization rule |
+|---|---|---|---|---|
+| POST | `/tasks/{id}/escalate` | Escalate to the Team Lead, the assignee's manager and the project manager | Bearer | permissions.can_escalate on the task |
+| POST | `/reminders` | Remind one person, a team or all your teams | Bearer | reminder:send (Scrum Master, Team Lead, Department Head, Management, Admin), own teams only |
+| GET | `/reminders` | Reminders sent | Bearer | reminder:send |
 
 ## Dependencies
 
@@ -104,14 +135,36 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | GET | `/tasks/{id}/issues` | Issues on a task | Bearer |  |
 | POST | `/tasks/{id}/issues` | Raise an issue on a task (block_task=true flags the task blocked) | Bearer |  |
 
+## Work logs
+
+| Method | Path | Description | Auth | Authorization rule |
+|---|---|---|---|---|
+| GET | `/tasks/{id}/updates` | Work entries and system notes of a task | Bearer |  |
+| POST | `/tasks/{id}/updates` | Add a work entry | Bearer |  |
+| PATCH | `/tasks/{id}/updates/{updateId}` | Correct a work entry (before and after are kept) | Bearer | Author within worklog.correctionWindowDays; their Team Lead, Management, Admin |
+| DELETE | `/tasks/{id}/updates/{updateId}` | Void a work entry (kept, but no longer counted) | Bearer | As for corrections |
+| GET | `/tasks/{id}/updates/{updateId}/history` | Corrections of a work entry | Bearer |  |
+| GET | `/work-logs` | Work entries across tasks: own, and those of your teams | Bearer |  |
+| GET | `/work-logs/summary` | Hours per employee, team, task, client, project or day | Bearer |  |
+
 ## Daily submissions
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
 | POST | `/submissions` | Submit (or replace) the daily work submission | Bearer |  |
 | GET | `/submissions` | List submissions (own; Team Leads: their teams) | Bearer |  |
-| GET | `/submissions/missing` | Employees without a submission for a date | Bearer | submission:review (Team Lead+) |
-| GET | `/submissions/{id}` | Get submission | Bearer |  |
+| GET | `/submissions/missing` | Employees without a submission for a date | Bearer | submission:review (Scrum Master, Team Lead and above) |
+| GET | `/submissions/{id}` | Get submission with the work entries of the day | Bearer |  |
+| GET | `/submissions/day` | One day: submission (or null), work entries, total hours and status | Bearer |  |
+| GET | `/submissions/status` | Status per employee and day | Bearer |  |
+
+## Calendar
+
+| Method | Path | Description | Auth | Authorization rule |
+|---|---|---|---|---|
+| GET | `/calendar` | Holidays, and leave of the people you can see | Bearer |  |
+| POST | `/calendar` | Add a holiday or approved leave | Bearer | Leave: Team Lead of the employee, Management, Admin. Holidays: Management, Admin |
+| DELETE | `/calendar/{id}` | Remove a holiday or leave | Bearer | As for adding |
 
 ## Meetings
 
@@ -170,10 +223,19 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | GET | `/dashboards/management` | Management dashboard (vw_management_dashboard_summary and friends) | Bearer | report:org (Management/Admin) |
 | GET | `/reports/tasks` | Task report grouped by team/client/project/assignee/status/priority/category/source | Bearer |  |
 | GET | `/reports/dependencies` | Dependency report per receiving team | Bearer |  |
-| GET | `/reports/submissions` | Daily submission compliance | Bearer |  |
-| GET | `/reports/daily-updates` | Daily work updates (vw_daily_work_updates) | Bearer |  |
+| GET | `/reports/submissions` | Days submitted and hours per employee (calendar days; see submission-compliance for working days) | Bearer |  |
+| GET | `/reports/daily-updates` | Daily work updates with hours by work date | Bearer |  |
 | GET | `/reports/employee-summary` | Per-employee task summary (vw_employee_task_summary) | Bearer |  |
 | GET | `/reports/task-history` | Creation / closure / status history (vw_task_creation_closure_history) | Bearer |  |
+| GET | `/dashboards/department` | Department dashboard: teams per department with clickable counts; Management also gets teams without a department | Bearer | report:department (own department) / report:org |
+| GET | `/reports/trends` | Day-by-day activity: tasks created and completed, daily submissions, task updates, hours | Bearer |  |
+| GET | `/reports/workload` | Estimated remaining effort and open work per employee | Bearer |  |
+| GET | `/reports/client-standup` | Client-wise daily standup summary for one day | Bearer |  |
+| GET | `/reports/task-ageing` | Age of open tasks, days in the current status and days since the last work | Bearer |  |
+| GET | `/reports/blockers` | Blocked tasks, open dependencies and open issues, oldest first | Bearer |  |
+| GET | `/reports/submission-compliance` | Expected, on-time, late and missing daily submissions per employee | Bearer |  |
+| GET | `/reports/effort` | Estimated, actual and remaining hours per task, client, project, team or assignee | Bearer |  |
+| GET | `/reports/data-quality` | Missing or inconsistent master data | Bearer | report:org |
 | GET | `/reports/client-summary` | Client task summary (vw_client_task_summary) | Bearer | report:org |
 | GET | `/reports/project-progress` | Project progress (vw_project_progress) | Bearer | report:org |
 
@@ -196,7 +258,7 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/audit-logs` | Audit log | Bearer | audit:read (Management/Admin) |
-| GET | `/settings` | Application settings | Bearer | settings:manage (Admin) |
-| PUT | `/settings/{key}` | Update a whitelisted setting | Bearer | settings:manage (Admin) |
+| GET | `/audit-logs` | Audit log | Bearer | audit:read (Super Admin) |
+| GET | `/settings` | Application settings | Bearer | settings:manage (Super Admin) |
+| PUT | `/settings/{key}` | Update a whitelisted setting | Bearer | settings:manage (Super Admin) |
 

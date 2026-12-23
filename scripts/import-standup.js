@@ -11,7 +11,7 @@
  *   --apply               Write to the database. Without it nothing is changed (READ ONLY transaction).
  *   --offline             Dry run without a database: only parses and validates the sheet.
  *   --owner-map <csv>     Optional "sheet_name,email" lines for owners whose sheet name does not
- *                         match an employee name (e.g. "Lalitha K,lalitha.k@company.com").
+ *                         match an employee name (e.g. "Lalitha K,lalitha.k@tema-systems.com").
  *   --owners <csv>        Optional "sheet_name,employee_name,email,team" list (see data/owners.csv).
  *                         Owners listed with an email that is not an employee yet are CREATED as
  *                         employees (Active, "Employee" role, no password) when you --apply.
@@ -66,8 +66,8 @@ const OPTS = {
 // Sheet "Team" value (normalised: lower case, no spaces/punctuation) -> tema_nexus team_name
 const TEAM_MAP = {
   x3developer: 'X3',
-  x3functional: 'X3',
-  x3funcational: 'X3',
+  x3functional: 'Functional',
+  x3funcational: 'Functional',
   x3: 'X3',
   fullstack: 'Full Stack',
   fullstackdeveloper: 'Full Stack',
@@ -84,7 +84,7 @@ const TEAM_MAP = {
   testing: 'QA',
 };
 // Teams the import may create when missing (the others come from db/002_roles_and_teams.sql)
-const CREATABLE_TEAMS = { QA: 'Software testing and quality analysis team' };
+const CREATABLE_TEAMS = { QA: 'Software testing and quality analysis team', Functional: 'Functional consultants' };
 
 // Sheet "Task" value -> task_category enum label
 const CATEGORY_MAP = {
@@ -694,10 +694,10 @@ async function main() {
             await db.query(
               `INSERT INTO tasks (client_id, project_id, task_title, task_description, task_category, created_by, assigned_to,
                  team_id, task_date, due_date, priority, status, percentage_completed, is_blocked, blocker_reason,
-                 dependency_available, source, actual_completion_date, legacy_visible, legacy_constant, legacy_reason,
-                 created_at, updated_at)
+                 dependency_available, source, actual_completion_date, closed_at, closed_by, legacy_visible, legacy_constant,
+                 legacy_reason, created_at, updated_at)
                VALUES ($1,$2,$3,$4,$5::task_category,$6,$6,$7,$8,$9,$10::task_priority,$11::task_status,$12,$13,$14,$15,
-                 'Import',$16,$17,$18,$19,$20,$20)
+                 'Import',$16,$16,CASE WHEN $16::timestamptz IS NULL THEN NULL ELSE $6::uuid END,$17,$18,$19,$20,$20)
                RETURNING task_id`,
               [
                 c ? c.client_id : null, p ? p.project_id : null, r.title,
@@ -709,6 +709,13 @@ async function main() {
             )
           ).rows[0];
           r.taskId = t.task_id;
+          // the status trigger stamps the "Task created" history row with now(); use the sheet date
+          await db.query('UPDATE task_status_history SET changed_at = $1 WHERE task_id = $2 AND previous_status IS NULL', [created, t.task_id]);
+          // the sheet row is that day's progress report: keep it as the task's update (18:00 on the sheet date)
+          await db.query(
+            "INSERT INTO task_updates (task_id, employee_id, update_text, progress_percentage, update_source, created_at) VALUES ($1,$2,$3,$4,'Import',$5)",
+            [t.task_id, r.employee.employee_id, r.notes, r.status === 'Completed' ? 100 : r.pct, new Date(created.getTime() + 9 * 3600000)]
+          );
           await db.query(
             'INSERT INTO task_assignments (task_id, employee_id, team_id, assigned_at, assignment_note) VALUES ($1,$2,$3,$4,$5)',
             [t.task_id, r.employee.employee_id, tId, created, 'Imported from standup sheet']

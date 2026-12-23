@@ -10,6 +10,9 @@ const prisma = require('../config/prisma');
 const config = require('../config');
 const notifications = require('../services/notifications/notification.service');
 
+const { onLeave } = require('../modules/calendar/calendar.service');
+const { businessDate } = require('../utils/dates');
+
 const OVERDUE_TITLE = 'is overdue';
 
 async function recentlyNotified(entityType, entityId, cutoff) {
@@ -23,6 +26,9 @@ async function recentlyNotified(entityType, entityId, cutoff) {
 async function runOverdueCheck(now = new Date()) {
   const cutoff = new Date(now.getTime() - config.jobs.overdueRenotifyHours * 3600 * 1000);
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+  const leave = await onLeave(businessDate(now)); // people on approved leave are not chased
+  const present = (ids) => ids.filter((id) => id && !leave.has(id));
 
   const overdue = await prisma.tasks.findMany({
     where: { deleted_at: null, due_date: { lt: today }, status: { notIn: ['Completed', 'Cancelled'] } },
@@ -43,7 +49,7 @@ async function runOverdueCheck(now = new Date()) {
     if (await recentlyNotified('task', t.task_id, cutoff)) continue;
     taskCount += 1;
     await notifications.notify({
-      userIds: [t.assigned_to, t.created_by, t.team?.team_lead_employee_id],
+      userIds: present([t.assigned_to, t.created_by, t.team?.team_lead_employee_id]),
       event: notifications.EVENTS.TASK_OVERDUE,
       title: `${t.task_number} ${OVERDUE_TITLE}`,
       message: `"${t.task_title}" was due ${t.due_date.toISOString().slice(0, 10)}`,
@@ -73,7 +79,7 @@ async function runOverdueCheck(now = new Date()) {
     if (await recentlyNotified('task_dependency', d.dependency_id, cutoff)) continue;
     depCount += 1;
     await notifications.notify({
-      userIds: [d.allocated_employee_id, d.assigned_by, d.dependency_team?.team_lead_employee_id],
+      userIds: present([d.allocated_employee_id, d.assigned_by, d.dependency_team?.team_lead_employee_id]),
       event: notifications.EVENTS.TASK_OVERDUE,
       title: `Dependency for ${d.main_task.task_number} (${d.dependency_team.team_name}) ${OVERDUE_TITLE}`,
       message: `Due ${d.due_date.toISOString().slice(0, 10)}`,

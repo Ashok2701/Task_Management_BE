@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Maps rows of tema_nexus.roles (free-text role_name) onto the six API roles.
+ * Maps rows of tema_nexus.roles (free-text role_name) onto the seven API roles.
  * An employee may hold several roles; the highest one wins.
  * Being the team_lead_employee_id of a team always grants at least TEAM_LEAD.
  *
@@ -12,13 +12,13 @@ const { ROLE_RANK } = require('./permissions');
 
 const ALIASES = {
   EMPLOYEE: ['employee', 'staff', 'member', 'user', 'developer', 'consultant'],
+  SCRUM_MASTER: ['scrummaster'],
   TEAM_LEAD: ['teamlead', 'lead', 'tl', 'teamleader'],
   DEPARTMENT_HEAD: ['departmenthead', 'depthead', 'hod', 'headofdepartment', 'departmentmanager'],
-  // tema_nexus has "Project Manager" – mapped to MANAGEMENT (org-wide visibility)
   MANAGEMENT: ['management', 'manager', 'projectmanager', 'pm', 'director', 'executive', 'leadership', 'ceo', 'coo', 'cto'],
-  ADMIN: ['admin', 'pmo', 'adminpmo'],
-  // tema_nexus "Administrator" is the all-access account created by scripts/create-admin.js
-  SUPER_ADMIN: ['superadmin', 'administrator', 'systemadmin', 'sysadmin'],
+  // "Administrator" is the limited admin since db/009_roles_and_teams.sql; full access is "SuperAdmin"
+  ADMIN: ['admin', 'administrator', 'pmo', 'adminpmo'],
+  SUPER_ADMIN: ['superadmin', 'systemadmin', 'sysadmin'],
 };
 
 const LOOKUP = new Map();
@@ -44,11 +44,12 @@ function effectiveRole(roleNames = [], { leadsATeam = false } = {}) {
 /** Preferred role_name to store for an API role (used when an admin grants a role). */
 const CANONICAL_NAME = {
   EMPLOYEE: 'Employee',
+  SCRUM_MASTER: 'Scrum Master',
   TEAM_LEAD: 'Team Lead',
   DEPARTMENT_HEAD: 'Department Head',
   MANAGEMENT: 'Management',
-  ADMIN: 'Admin',
-  SUPER_ADMIN: 'Administrator',
+  ADMIN: 'Administrator',
+  SUPER_ADMIN: 'SuperAdmin',
 };
 
 module.exports = { mapRoleName, effectiveRole, CANONICAL_NAME, ALIASES };

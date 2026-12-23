@@ -21,13 +21,12 @@ const withId = (e) => ({ ...e, id: e.employee_id, name: e.employee_name });
  * Builds the reference organisation used across tests:
  *  Engineering dept → Full Stack team (lead: fsLead, member: john); deptHead heads Engineering
  *  ERP dept → X3 team (lead: x3Lead, member: paul), QA team (outsider)
- *  plus admin (Administrator = Super Admin), opsAdmin (Admin) and management. Roles come from tema_nexus.roles/employee_roles.
+ *  plus admin (SuperAdmin), opsAdmin (Administrator) and management. Roles come from tema_nexus.roles/employee_roles.
  */
 async function seedOrg() {
   const passwordHash = await bcrypt.hash(PASSWORD, 4);
-  // production role names, plus Department Head (not in production yet) to cover that scope
-  // "Admin" (limited admin) is added by db/002_roles_and_teams.sql
-  const roleNames = ['Administrator', 'Admin', 'Employee', 'Project Manager', 'Team Lead', 'Department Head'];
+  // role names from db/009_roles_and_teams.sql, plus Project Manager and Department Head to cover those scopes
+  const roleNames = ['SuperAdmin', 'Administrator', 'Employee', 'Project Manager', 'Team Lead', 'Department Head'];
   const roles = {};
   for (const role_name of roleNames) roles[role_name] = await prisma.roles.create({ data: { role_name } });
 
@@ -52,8 +51,8 @@ async function seedOrg() {
     return withId(e);
   };
 
-  const admin = await mk('Admin', 'Administrator');
-  const opsAdmin = await mk('Ops Admin', 'Admin');
+  const admin = await mk('Admin', 'SuperAdmin');
+  const opsAdmin = await mk('Ops Admin', 'Administrator');
   const management = await mk('Manager', 'Project Manager');
   const deptHead = await mk('Dept Head', 'Department Head', { department_id: eng.department_id });
   const fsLead = await mk('FS Lead', 'Team Lead', { team_id: fs.team_id, department_id: eng.department_id });

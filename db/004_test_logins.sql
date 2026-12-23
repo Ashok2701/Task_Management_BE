@@ -1,13 +1,14 @@
 -- TEMA NEXUS – three TEST logins (safe to re-run)
 --
 --   Email                   Password  Role (tema_nexus.roles)  API role
---   superadmin@tema.local   1234      Administrator            SUPER_ADMIN
---   admin@tema.local        1234      Admin                    ADMIN
---   sirisha@tema.local      1234      Management               MANAGEMENT
+--   superadmin@tema-systems.com   1234      SuperAdmin               SUPER_ADMIN
+--   admin@tema-systems.com        1234      Administrator            ADMIN
+--   sirisha@tema-systems.com      1234      Management               MANAGEMENT
 --
--- The login screen needs an email address, so the users are admin / superadmin / sirisha @tema.local.
+-- The login screen needs an email address, so the users are admin / superadmin / sirisha @tema-systems.com.
 -- The password hash below is bcrypt('1234'), the same format the API uses. Re-running resets the
--- password to 1234 and unlocks the account. For test use only: change or delete these before go-live.
+-- password to 1234 and unlocks the account. For test use only.
+-- NEVER run this on the live database: anyone who guesses the address can sign in as Super Admin.
 --
 -- Needs db/001_app_auth.sql (employee_credentials) to have been run first.
 -- Run with:  psql "$DATABASE_URL" -f db/004_test_logins.sql   (or execute as a script in DBeaver, Alt+X)
@@ -15,16 +16,22 @@
 BEGIN;
 
 INSERT INTO tema_nexus.roles (role_name, description, is_system_role) VALUES
-  ('Administrator', 'Super Admin: full access, application settings, audit trail, grants Admin', true),
-  ('Admin',         'Adds employees, teams, clients and projects; sees all work',               true),
+  ('SuperAdmin',    'Full access: application settings, audit trail, grants Administrator', true),
+  ('Administrator', 'Adds employees, teams, clients and projects; sees all work', true),
   ('Management',    'Organisation-wide view of clients, employees, projects, tasks and reports', true)
 ON CONFLICT (role_name) DO NOTHING;
 
 CREATE TEMP TABLE test_logins (employee_name text, email text, role_name text) ON COMMIT DROP;
 INSERT INTO test_logins VALUES
-  ('Super Admin (test)', 'superadmin@tema.local', 'Administrator'),
-  ('Admin (test)',       'admin@tema.local',      'Admin'),
-  ('Sirisha',            'sirisha@tema.local',    'Management');
+  ('Super Admin (test)', 'superadmin@tema-systems.com', 'SuperAdmin'),
+  ('Admin (test)',       'admin@tema-systems.com',      'Administrator'),
+  ('Sirisha',            'sirisha@tema-systems.com',    'Management');
+
+-- earlier versions of this file used @tema.local: move those records to the new address
+UPDATE tema_nexus.employees e SET email = t.email
+  FROM test_logins t
+ WHERE lower(e.email) = replace(t.email, '@tema-systems.com', '@tema.local')
+   AND NOT EXISTS (SELECT 1 FROM tema_nexus.employees x WHERE lower(x.email) = t.email);
 
 -- employee records (re-activated if they exist but were disabled)
 INSERT INTO tema_nexus.employees (employee_name, email, account_status)

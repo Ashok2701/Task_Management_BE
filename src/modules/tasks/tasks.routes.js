@@ -10,6 +10,12 @@ const deps = require('../dependencies/dependencies.controller');
 const depV = require('../dependencies/dependencies.validation');
 const issues = require('../issues/issues.controller');
 const issueV = require('../issues/issues.validation');
+const worklogs = require('../worklogs/worklogs.controller');
+const worklogV = require('../worklogs/worklogs.validation');
+const talk = require('./discussion.controller');
+const talkV = require('./discussion.validation');
+const reminders = require('../reminders/reminders.controller');
+const reminderV = require('../reminders/reminders.validation');
 
 const r = Router();
 
@@ -24,8 +30,25 @@ r.post('/:id/status', requirePermission(P.TASK_UPDATE), validate(v.changeStatus)
 r.get('/:id/status-history', requirePermission(P.TASK_READ), validate(v.byId), c.statusHistory);
 r.get('/:id/history', requirePermission(P.TASK_READ), validate(v.byId), c.history);
 
-r.get('/:id/updates', requirePermission(P.TASK_READ), validate(v.listUpdates), c.listUpdates);
-r.post('/:id/updates', requirePermission(P.TASK_UPDATE), validate(v.addUpdate), c.addUpdate);
+r.get('/:id/updates', requirePermission(P.TASK_READ), validate(worklogV.listForTask), worklogs.listForTask);
+r.post('/:id/updates', requirePermission(P.TASK_UPDATE), validate(worklogV.add), worklogs.add);
+r.patch('/:id/updates/:updateId', requirePermission(P.TASK_UPDATE), validate(worklogV.correct), worklogs.correct);
+r.delete('/:id/updates/:updateId', requirePermission(P.TASK_UPDATE), validate(worklogV.voidEntry), worklogs.voidEntry);
+r.get('/:id/updates/:updateId/history', requirePermission(P.TASK_READ), validate(worklogV.corrections), worklogs.corrections);
+
+r.get('/:id/timeline', requirePermission(P.TASK_READ), validate(talkV.timeline), talk.timeline);
+r.get('/:id/comments', requirePermission(P.TASK_READ), validate(talkV.list), talk.list);
+r.post('/:id/comments', requirePermission(P.COMMENT_WRITE), validate(talkV.create), talk.create);
+r.patch('/:id/comments/:commentId', requirePermission(P.COMMENT_WRITE), validate(talkV.update), talk.update);
+r.delete('/:id/comments/:commentId', requirePermission(P.COMMENT_WRITE), validate(talkV.byId), talk.remove);
+r.get('/:id/mentionable', requirePermission(P.TASK_READ), validate(talkV.mentionable), talk.mentionable);
+
+r.put('/:id/planning', requirePermission(P.TASK_UPDATE), validate(v.planning), c.setPlanning);
+
+r.post('/:id/claim', requirePermission(P.TASK_UPDATE), validate(v.byId), c.claim);
+r.post('/:id/transfer', requirePermission(P.TASK_UPDATE), validate(v.transfer), c.transfer);
+r.get('/:id/transfers', requirePermission(P.TASK_READ), validate(v.byId), c.listTransfers);
+r.post('/:id/escalate', requirePermission(P.TASK_UPDATE), validate(reminderV.escalate), reminders.escalate);
 
 r.get('/:id/assignments', requirePermission(P.TASK_READ), validate(v.byId), c.listAssignments);
 r.post('/:id/assign', requirePermission(P.TASK_UPDATE), validate(v.assign), c.assign);

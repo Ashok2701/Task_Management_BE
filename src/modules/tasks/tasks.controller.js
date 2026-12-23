@@ -1,6 +1,7 @@
 'use strict';
 
 const s = require('./tasks.service');
+const own = require('./ownership.service');
 
 module.exports = {
   list: async (req, res) => res.json(await s.list(req.user, req.valid.query)),
@@ -11,9 +12,10 @@ module.exports = {
   changeStatus: async (req, res) =>
     res.json({ data: await s.changeStatus(req.user, req.valid.params.id, req.body, req.auditCtx) }),
   history: async (req, res) => res.json({ data: await s.history(req.user, req.valid.params.id) }),
-  addUpdate: async (req, res) =>
-    res.status(201).json({ data: await s.addUpdate(req.user, req.valid.params.id, req.body, req.auditCtx) }),
-  listUpdates: async (req, res) => res.json(await s.listUpdates(req.user, req.valid.params.id, req.valid.query)),
+  setPlanning: async (req, res) => res.json({ data: await s.setPlanning(req.user, req.valid.params.id, req.body, req.auditCtx) }),
+  transfer: async (req, res) => res.json({ data: await own.transfer(req.user, req.valid.params.id, req.body, req.auditCtx) }),
+  listTransfers: async (req, res) => res.json({ data: await own.listTransfers(req.user, req.valid.params.id) }),
+  claim: async (req, res) => res.json({ data: await own.claim(req.user, req.valid.params.id, req.auditCtx) }),
   assign: async (req, res) =>
     res.status(201).json({ data: await s.assign(req.user, req.valid.params.id, req.body, req.auditCtx) }),
   listAssignments: async (req, res) => res.json({ data: await s.listAssignments(req.user, req.valid.params.id) }),

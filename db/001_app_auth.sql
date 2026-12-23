@@ -57,7 +57,6 @@ CREATE SEQUENCE IF NOT EXISTS tema_nexus.issue_number_seq START 1;
 -- INSERT INTO tema_nexus.roles (role_name, description, is_system_role) VALUES
 --   ('Employee', 'Standard employee', true),
 --   ('Team Lead', 'Leads a team', true),
---   ('Department Head', 'Heads a department', true),
 --   ('Management', 'Organisation-wide visibility', true),
---   ('Admin', 'Admin / PMO', true)
+--   ('Administrator', 'Admin / PMO', true)
 -- ON CONFLICT (role_name) DO NOTHING;

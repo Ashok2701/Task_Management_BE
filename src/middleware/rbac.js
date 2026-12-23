@@ -28,7 +28,7 @@ function requireRole(...roles) {
   };
 }
 
-/** Require role rank >= minRole (EMPLOYEE < TEAM_LEAD < DEPARTMENT_HEAD < MANAGEMENT < ADMIN). */
+/** Require role rank >= minRole (EMPLOYEE < SCRUM_MASTER < TEAM_LEAD < DEPARTMENT_HEAD < MANAGEMENT < ADMIN). */
 function requireMinRole(minRole) {
   return (req, res, next) => {
     if (!req.user) return next(ApiError.unauthorized());

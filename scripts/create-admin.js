@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * Creates (or re-enables) the first Administrator login on tema_nexus.
+ * Creates (or re-enables) the first SuperAdmin login on tema_nexus.
  *
- *   node scripts/create-admin.js --email admin@company.com --name "Admin User" [--code EMP001]
+ *   node scripts/create-admin.js --email admin@tema-systems.com --name "Admin User" [--code EMP001]
  *
  * You are prompted for the password (or set ADMIN_PASSWORD). It:
  *   - finds the employee by email, or creates one (account_status Active)
- *   - gives them the existing Administrator role (it never creates role rows)
+ *   - gives them the existing SuperAdmin role (it never creates role rows)
  *   - stores a bcrypt hash in employee_credentials (from db/001_app_auth.sql)
  * Everything runs in one transaction; nothing is changed if a step fails.
  */
@@ -31,7 +31,7 @@ async function main() {
   const email = (arg('email') || '').trim().toLowerCase();
   const name = (arg('name') || '').trim();
   const code = arg('code');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Give --email you@company.com');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Give --email you@tema-systems.com');
   const password = process.env.ADMIN_PASSWORD || (await ask('Password for the admin login (min 10 chars, letters + digits): '));
   if (password.length < 10 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
     throw new Error('Password must be at least 10 characters with letters and digits');
@@ -50,7 +50,7 @@ async function main() {
 
     const roles = await db.query('SELECT role_id, role_name FROM roles');
     const adminRole = roles.rows.find((r) => mapRoleName(r.role_name) === 'SUPER_ADMIN');
-    if (!adminRole) throw new Error(`No Administrator / Super Admin role in tema_nexus.roles (found: ${roles.rows.map((r) => r.role_name).join(', ') || 'none'})`);
+    if (!adminRole) throw new Error(`No SuperAdmin role in tema_nexus.roles – run db/009_roles_and_teams.sql first (found: ${roles.rows.map((r) => r.role_name).join(', ') || 'none'})`);
 
     let emp = (await db.query('SELECT employee_id, employee_name, account_status, deleted_at FROM employees WHERE lower(email) = $1', [email])).rows[0];
     if (!emp) {

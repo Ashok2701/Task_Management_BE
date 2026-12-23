@@ -129,21 +129,21 @@ describe('Role rules enforced by the API', () => {
     expect((await as(org.users.admin).get('/api/v1/audit-logs')).status).toBe(200);
   });
 
-  test('only super admin can grant Admin or Administrator, or change an Admin account', async () => {
+  test('only super admin can grant SuperAdmin or Administrator, or change an Admin account', async () => {
     const grant = await as(org.users.opsAdmin).put(`/api/v1/employees/${org.users.john.id}/roles`, {
-      role_ids: [org.roles.Administrator.role_id],
+      role_ids: [org.roles.SuperAdmin.role_id],
     });
     expect(grant.status).toBe(403);
     const hire = await as(org.users.opsAdmin).post('/api/v1/employees', {
       employee_code: 'A301',
       employee_name: 'Sneaky',
       email: 'sneaky@test.local',
-      role_ids: [org.roles.Admin.role_id],
+      role_ids: [org.roles.Administrator.role_id],
     });
     expect(hire.status).toBe(403);
     expect((await as(org.users.opsAdmin).del(`/api/v1/employees/${org.users.admin.id}`)).status).toBe(403);
     // regular roles are fine for Admin; Super Admin can grant Admin
     expect((await as(org.users.opsAdmin).put(`/api/v1/employees/${org.users.paul.id}/roles`, { role_ids: [org.roles.Employee.role_id] })).status).toBe(200);
-    expect((await as(org.users.admin).put(`/api/v1/employees/${org.users.outsider.id}/roles`, { role_ids: [org.roles.Admin.role_id] })).status).toBe(200);
+    expect((await as(org.users.admin).put(`/api/v1/employees/${org.users.outsider.id}/roles`, { role_ids: [org.roles.Administrator.role_id] })).status).toBe(200);
   });
 });

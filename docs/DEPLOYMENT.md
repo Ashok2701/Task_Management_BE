@@ -29,7 +29,7 @@ Then restart the API (`pm2 restart all`, or `docker compose ... up -d`) so it pi
 **One-time database steps** (run as a user that may create tables in `tema_nexus`, for example in DBeaver):
 
 1. `db/001_app_auth.sql`: adds the login tables. Required.
-2. `db/002_roles_and_teams.sql`: adds the Admin and Management roles and the X3, Mobile and Full Stack teams. Optional; additive.
+2. `db/002_roles_and_teams.sql`: adds the roles and teams. A database that already has roles needs `db/009_roles_and_teams.sql` too. Optional; additive.
 3. `npm run admin:create -- --email you@yourco.com --name "Your Name"`: first Super Admin login.
 
 The app never runs migrations and never changes existing tables.

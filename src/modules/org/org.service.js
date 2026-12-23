@@ -3,6 +3,7 @@
 const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const audit = require('../../services/audit.service');
+const settings = require('../../services/settings.service');
 const { employeeMini } = require('../../utils/sanitize');
 
 const teamInclude = {
@@ -18,6 +19,22 @@ async function ensureActiveEmployee(employeeId, label) {
     select: { account_status: true, deleted_at: true },
   });
   if (!e || e.deleted_at || e.account_status !== 'Active') throw ApiError.badRequest(`${label} must be an active employee`);
+}
+
+async function ensureActiveDepartment(departmentId, message = 'Department not found or inactive') {
+  const d = await prisma.departments.findUnique({ where: { department_id: departmentId }, select: { is_active: true } });
+  if (!d?.is_active) throw ApiError.badRequest(message);
+}
+
+/** The chosen department, else the default one (ERP; setting org.defaultDepartmentId). */
+async function departmentForNewTeam(chosen) {
+  if (chosen) {
+    await ensureActiveDepartment(chosen);
+    return chosen;
+  }
+  const fallback = await settings.get('org.defaultDepartmentId');
+  if (fallback) await ensureActiveDepartment(fallback, 'The default department is no longer active. Choose a department for this team.');
+  return fallback;
 }
 
 module.exports = {
@@ -44,8 +61,9 @@ module.exports = {
     return team;
   },
 
-  async createTeam(data, ctx) {
-    await ensureActiveEmployee(data.team_lead_employee_id, 'Team lead');
+  async createTeam(body, ctx) {
+    await ensureActiveEmployee(body.team_lead_employee_id, 'Team lead');
+    const data = { ...body, department_id: await departmentForNewTeam(body.department_id) };
     const team = await prisma.teams.create({ data, include: teamInclude });
     await audit.record(ctx, { action: 'TEAM_CREATE', entityType: 'team', entityId: team.team_id, after: data });
     return team;
@@ -55,6 +73,7 @@ module.exports = {
     await ensureActiveEmployee(data.team_lead_employee_id, 'Team lead');
     const before = await prisma.teams.findUnique({ where: { team_id: id } });
     if (!before) throw ApiError.notFound('Team');
+    if (data.department_id && data.department_id !== before.department_id) await ensureActiveDepartment(data.department_id);
     const team = await prisma.teams.update({ where: { team_id: id }, data, include: teamInclude });
     await audit.record(ctx, { action: 'TEAM_UPDATE', entityType: 'team', entityId: id, before, after: data });
     return team;
@@ -72,12 +91,16 @@ module.exports = {
     return { updated: res.count };
   },
 
-  listDepartments: (q = {}) =>
-    prisma.departments.findMany({
+  /** is_default marks the department to preselect when a team is created. */
+  async listDepartments(q = {}) {
+    const fallback = await settings.get('org.defaultDepartmentId');
+    const rows = await prisma.departments.findMany({
       where: q.include_inactive ? {} : { is_active: true },
       include: { teams: { select: { team_id: true, team_name: true, is_active: true }, orderBy: { team_name: 'asc' } } },
       orderBy: { department_name: 'asc' },
-    }),
+    });
+    return rows.map((d) => ({ ...d, is_default: d.department_id === fallback }));
+  },
 
   async createDepartment(data, ctx) {
     const d = await prisma.departments.create({ data });
