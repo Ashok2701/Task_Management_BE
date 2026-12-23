@@ -2,10 +2,11 @@
 
 Run on 23 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007` and `008`. The production database was not used.
 
-**195 of 195 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 72 are new (`departments`, `reset`, `roles-teams`, `worklogs`, `ownership` and `oversight`).
+**207 of 207 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 84 are new (`departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
 
 Also checked:
 
+- Start under IIS, simulated on Linux: iisnode's own launcher script with Node 24, started from `src` on a socket instead of a port. The API started, answered `/health` and wrote its logs. Not tested on a real IIS server.
 - Roles and teams (`009`) on a copy in the state your reset left: both the old and the new API version give the two Super Admin logins full access afterwards, and loading employees and the sheet fills all five teams (Functional: 2 people, 32 tasks).
 - Clean start on a copy filled with your standup sheet (2,461 tasks, 41 employees): the backup restores, the preview changes nothing, and the reset leaves only the basic data, also when `007` and `008` run after it. Loading the sheet again gives the same 2,461 tasks, numbered from 1.
 - ERP change on a production-like copy (the reference schema, `001`, `002`, `003`, 2,400 imported tasks, and teams mapped to Engineering by the earlier `006`): all four teams moved to ERP. Tasks and existing status history were unchanged, and running `006` twice more after `007` and `008` changed nothing further.
@@ -15,7 +16,7 @@ Also checked:
 - `db/diagnose_master_data.sql` runs.
 - The OpenAPI document is valid, and every documented operation exists.
 
-Not tested: the Lovable frontend (its code was not available), your production data, and email or WhatsApp delivery.
+Not tested here: the Lovable frontend (its own report covers the live server), a real IIS server including the new `httpErrors` line, your production data, and email or WhatsApp delivery.
 
 Repeat with `npm test` (needs a local PostgreSQL, see README §10).
 
@@ -90,6 +91,24 @@ Repeat with `npm test` (needs a local PostgreSQL, see README §10).
 - ✓ a SuperAdmin role added by hand is merged, and roles in use that are not in the list stay
 - ✓ a database that already uses the new names keeps them
 - ✓ an error at the end changes nothing
+
+## start.test.js (new): 5/5
+
+- ✓ starts from src/ on a pipe, finds .env, and limits logins per caller
+- ✓ sign-in, session renewal and other calls have separate limits
+- ✓ web.config lets the error responses of the API through IIS
+- ✓ a wrong PORT and missing settings are explained, with the .env that was looked for
+- ✓ a relative UPLOAD_DIR and TRUST_PROXY=1 work from any folder
+
+## task-scope.test.js (new): 7/7
+
+- ✓ an employee creates tasks only for themselves, or unassigned, in their own team
+- ✓ a Scrum Master has the same limits as an employee
+- ✓ leads create tasks for the people and teams they lead, Management and above for everyone
+- ✓ converting a call or an action item follows the same rule
+- ✓ an employee cannot hand their own task to somebody else afterwards, except by a transfer with a reason
+- ✓ task_create_team_ids tells the app which teams to offer
+- ✓ a request that cannot be read gets a JSON answer, not a 500
 
 ## worklogs.test.js (new): 15/15
 

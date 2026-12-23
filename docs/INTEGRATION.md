@@ -87,6 +87,10 @@ To go back, redeploy the old code. The new tables and columns can stay; the old 
 | `GET /submissions`, `/{id}`, `/missing` | `total_hours`, `entry_count`; entries of the day; people on leave listed separately |
 | `GET /tasks` | New `view` values `team_open`, `team_unassigned`, `claimable`, `incoming_dependencies`; filters `created_from/to`, `completed_from/to`, `reviewer_id`; `sort=closed_at`; `include_permissions=true`. Rows have `completed_at` |
 | `GET /tasks/{id}` | `reviewer`, `participants`, more `permissions` including `allowed_transitions` |
+| `POST /tasks` and converting a call, action item or intake message | **Limited to your own scope.** An Employee or Scrum Master creates tasks only for themselves, or unassigned, in their own team. A Team Lead can also use the teams they lead and assign to people of their teams. Management and above are not limited. Otherwise `403 TEAM_OUT_OF_SCOPE` (`details.allowed_team_ids`) or `403 ASSIGNEE_OUT_OF_SCOPE`. Work for another team: raise a dependency or transfer the task |
+| `POST /tasks/{id}/assign` | A creator without `task:assign` (Employee, Scrum Master) can make only themselves the owner, and add contributors only from their own team. Otherwise `403 ASSIGNEE_OUT_OF_SCOPE`. Team Leads and above assign as before; transfers and dependencies are unchanged |
+| `POST /auth/login`, `/auth/refresh` | Counted separately. Only failed sign-ins count towards the sign-in limit. `429` has a `Retry-After` header |
+| `GET /auth/me`, `GET /me/modules` | `task_create_team_ids`: teams the person may create tasks for, `null` means every team |
 | `POST /tasks`, `PATCH /tasks/{id}` | `reviewer_id`. A `PATCH` that changes `team_id` is recorded as a transfer (`transfer_reason`) |
 | `POST /tasks/{id}/status` | Undefined moves now give `409 INVALID_TRANSITION`, for example Completed to Blocked, or Draft to Completed |
 | `POST /tasks/{id}/dependencies` | `reason`. A Team Lead can acknowledge before allocating someone |

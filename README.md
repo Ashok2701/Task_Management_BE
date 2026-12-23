@@ -150,7 +150,8 @@ A Scrum Master has the Team Lead's modules without intake and leave. A Super Adm
 
 | Capability | Employee | Team Lead | Dept Head | Management | Admin | Super Admin |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Create tasks, post updates, raise dependencies and issues, upload | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Create tasks for | self, own team | + people of led teams | + people of led teams | everyone | everyone | everyone |
+| Post updates, raise dependencies and issues, upload | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Task visibility | involved + own team | + led teams, + deps on them | + all teams in dept | all | all | all |
 | Edit or assign any task | own tasks | + led teams | + dept teams | all | all | all |
 | Verify & close main task | creator or reviewer | creator or reviewer | creator or reviewer | ✓ | ✓ | ✓ |
@@ -252,13 +253,13 @@ John (Full Stack) owns TSK-…42 ──POST /tasks/{id}/dependencies { allocated
 |---|---|---|
 | 400 | `BAD_REQUEST`, `CHECK_CONSTRAINT` | Invalid input, or a database CHECK rule was violated |
 | 401 | `UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`, `TOKEN_REUSED`, `INVALID_CREDENTIALS`, `INVALID_SIGNATURE` | Authentication |
-| 403 | `FORBIDDEN` | Role or permission doesn't allow it |
+| 403 | `FORBIDDEN`, `TEAM_OUT_OF_SCOPE`, `ASSIGNEE_OUT_OF_SCOPE` | Role or permission doesn't allow it; a new task for a team or person outside your scope |
 | 404 | `NOT_FOUND`, `ROUTE_NOT_FOUND` | Missing, or not visible to you |
 | 409 | `CONFLICT`, `UNIQUE_CONSTRAINT`, `DUPLICATE_SUSPECTED`, `TASK_HAS_OPEN_ITEMS`, `LEAD_ACCEPTANCE_REQUIRED`, `INVALID_TRANSITION`, `ALREADY_CLAIMED`, `CONCURRENT_CHANGE`, `DAILY_HOURS_EXCEEDED`, `ENTRY_VOIDED`, `IDEMPOTENCY_KEY_REUSED`, `ALREADY_ESCALATED` | State or duplicate conflicts |
 | 413 / 415 | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE` | Uploads |
 | 422 | `VALIDATION_ERROR` | Schema validation |
 | 423 | `ACCOUNT_LOCKED` | Too many wrong passwords (`LOGIN_MAX_FAILED`, `LOGIN_LOCK_MINUTES`) |
-| 429 | `RATE_LIMITED` | Rate limit |
+| 429 | `RATE_LIMITED` | Too many requests from one address. Failed sign-ins, session renewals and all other calls are counted separately; `Retry-After` gives the seconds to wait |
 
 ---
 
@@ -341,7 +342,7 @@ The test database name must end in `_test`; the setup refuses anything else. Sui
 
 ## 11. Deployment
 
-Full step-by-step guide: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** (database settings, PM2 or Docker, nginx + HTTPS, updates, Windows).
+Full step-by-step guide: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** (database settings, PM2 or Docker, nginx + HTTPS, updates, Windows with IIS).
 
 1. Set `DATABASE_URL` (`…?schema=tema_nexus`; URL-encode special characters in the password; add `&sslmode=require` for managed databases), JWT secrets, `CORS_ORIGINS`, `NODE_ENV=production`, `TRUST_PROXY=1`.
 2. Run `db/001_app_auth.sql` (and optionally `db/002_roles_and_teams.sql`), then `db/007_task_planning.sql`, `db/008_work_management.sql` and `db/009_roles_and_teams.sql` once on the database (`npm run db:check` shows what is missing), then `npm run admin:create`.

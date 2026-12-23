@@ -45,7 +45,7 @@ Copy `.env.example` to `.env` on the server and change at least:
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | two different random values: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `PUBLIC_URL` | the public API address, e.g. `https://tmsemx3.tema-systems.com:8012` |
 | `CORS_ORIGINS` | the frontend address(es), e.g. `https://nexus.yourco.com` |
-| `TRUST_PROXY` | `1` when behind nginx |
+| `TRUST_PROXY` | `1` when behind nginx; not needed with iisnode |
 | `UPLOAD_DIR` | an absolute path that survives redeploys, e.g. `/var/lib/tema-nexus/uploads` |
 | `DOCS_ENABLED` | `false` if `/api/docs` should not be public |
 | `EMAIL_*`, `WHATSAPP_*`, `INBOUND_EMAIL_SECRET` | only if those integrations are used |
@@ -115,7 +115,9 @@ Open only ports 80 and 443 in the firewall (`sudo ufw allow 'Nginx Full'`); port
 
 The frontend then calls `https://api.yourco.com/api/v1/...`. Add its address to `CORS_ORIGINS`.
 
-### Your server: https://tmsemx3.tema-systems.com:8012/
+### nginx on port 8012
+
+The server `tmsemx3.tema-systems.com` runs IIS, so use section 7 there. This part is only for a Linux server.
 
 Node stays on `PORT=4000` (local only) and nginx serves HTTPS on 8012, using `deploy/nginx-8012.conf` instead of `deploy/nginx.conf`:
 
@@ -142,6 +144,39 @@ pm2 restart all                # Docker: docker compose -f deploy/docker-compose
 
 If a release adds a new `db/00X_*.sql` file, run it once on the database first.
 
-## 7. Windows server (no Linux available)
+## 7. Windows server with IIS and iisnode
 
-Install Node 22 LTS, copy the folder, create `.env`, then in the folder: `npm ci --omit=dev`, `npm install -g pm2 pm2-windows-startup`, `pm2 start ecosystem.config.js --env production`, `pm2 save`, `pm2-startup install`. Put IIS (with URL Rewrite + ARR) or nginx for Windows in front for HTTPS.
+This is how the API runs on `tmsemx3.tema-systems.com:8012`, from `D:\TMS\TASK_MGMT\Backend`.
+
+**What has to be there:** Node 20 or newer, iisnode, and the IIS URL Rewrite module.
+
+**Set up once**
+
+1. Copy the code to the folder, create `.env` next to `package.json` (section 2) and add `APP_TIMEZONE=Asia/Kolkata`.
+2. In the folder, with the new Node first in the path:
+   ```bat
+   set PATH=C:\Program Files\nodejs_new;%PATH%
+   npm ci --omit=dev
+   npm run db:check
+   ```
+3. Copy `deploy\web.config` to the folder. If there is a `web.config` already, keep a copy of it and compare the two.
+4. Check `nodeProcessCommandLine` in it. It must point to the Node you ran `npm ci` with, here `C:\Program Files\nodejs_new\node.exe`. The default Node on this server is 16, which is too old.
+5. The account of the application pool (`IIS AppPool\<pool name>`) needs read access to the folder and write access to `uploads` and `src\iisnode` (logs).
+6. Application pool, Advanced Settings: **Idle Time-out** `0` and **Start Mode** `AlwaysRunning`. Otherwise IIS stops the API when nobody uses it, and scheduled reminders stop too.
+7. Open `/health`. It returns `{"status":"ok","db":"up"}`.
+
+**Good to know**
+
+- iisnode starts the API from `src` and passes a named pipe instead of a port. The API handles both: `.env` and a relative `UPLOAD_DIR` are looked up in the backend folder, and `PORT` in `.env` is not used.
+- iisnode starts Node with the first request. After a restart of the server or the pool, open `/health` once, so that the reminders run.
+- Reminders run inside the API (`JOBS_ENABLED=true`). Keep `nodeProcessCountPerApplication="1"` and **Maximum Worker Processes** `1`, or they are sent more than once.
+- With `enableXFF="true"` the API knows the caller's address. Without it, everybody shares one login limit. `TRUST_PROXY` can stay `false`; only if another proxy stands in front of IIS, set it to `2`.
+- `<httpErrors existingResponse="PassThrough" />` lets the API's error messages through. Without it IIS answers with its own HTML page. To check, open `/api/v1/nope`: it must show JSON with `ROUTE_NOT_FOUND`.
+- If only `PUT` and `DELETE` calls fail with 405, WebDAV is taking them. Remove the WebDAV Publishing feature from IIS, or the WebDAVModule from this site.
+- Limits are per address and 15 minutes, each with its own counter: 20 failed sign-ins or password changes (`AUTH_RATE_LIMIT_MAX`), 1000 session renewals (`REFRESH_RATE_LIMIT_MAX`) and 500 other calls (`RATE_LIMIT_MAX`). If your people reach the server through one shared office address, raise the last one in `.env`, for example `RATE_LIMIT_MAX=20000`. An account is still locked after 5 wrong passwords.
+
+**If it does not start:** read the newest file in `src\iisnode`, or set `devErrorsEnabled="true"` for a moment and open `/health`. "Invalid environment configuration" also names the `.env` file it looked for. Set it back to `false` afterwards, because the message is visible to everybody.
+
+**New version:** copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`. Run `npm ci --omit=dev` as above, run new `db\00X_*.sql` files, then recycle the application pool.
+
+**Without iisnode:** run it with PM2 instead (`npm install -g pm2 pm2-windows-startup`, `pm2 start ecosystem.config.js --env production`, `pm2 save`, `pm2-startup install`) and let IIS forward to it with URL Rewrite and ARR.

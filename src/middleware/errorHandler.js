@@ -49,6 +49,9 @@ function translate(err) {
   if (err.type === 'entity.too.large') return new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Request body too large');
   if (err.message === 'CORS_NOT_ALLOWED') return ApiError.forbidden('Origin not allowed');
 
+  // client errors raised by Express itself, such as a badly encoded address or an unknown charset
+  if (err.status >= 400 && err.status < 500) return new ApiError(err.status, 'BAD_REQUEST', 'The request could not be read');
+
   return new ApiError(500, 'INTERNAL_ERROR', 'An unexpected error occurred');
 }
 

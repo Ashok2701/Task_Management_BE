@@ -65,6 +65,12 @@ function managesTeam(user, teamId) {
   return !!teamId && !!user.managedTeamIds?.includes(teamId);
 }
 
+/** Teams the user may create tasks for: their own and those they lead. null = every team. */
+function taskCreateTeamIds(user) {
+  if (hasFullControl(user)) return null;
+  return [...new Set([user.teamId, ...(user.managedTeamIds || [])].filter(Boolean))];
+}
+
 /** May the user change this employee's records (work logs, leave)? employee: { employee_id, team_id } */
 const managesEmployee = (user, employee) => employee.employee_id !== user.id && managesTeam(user, employee.team_id);
 
@@ -77,5 +83,6 @@ function employeeScopeWhere(user) {
 }
 
 module.exports = {
+  taskCreateTeamIds,
   managesEmployee,
   employeeScopeWhere, hasFullVisibility, hasFullControl, taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, managesTeam };

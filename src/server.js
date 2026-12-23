@@ -6,8 +6,12 @@ const prisma = require('./config/prisma');
 const { createApp } = require('./app');
 
 const app = createApp();
-const server = app.listen(config.port, () => {
-  logger.info(`TEMA NEXUS API listening on :${config.port}`, { env: config.env });
+const server = app.listen(config.port, (err) => {
+  if (err) {
+    logger.error(`Cannot listen on ${config.port}`, { err: err.message });
+    process.exit(1);
+  }
+  logger.info(`TEMA NEXUS API listening on ${config.port}`, { env: config.env });
 });
 
 let jobs;

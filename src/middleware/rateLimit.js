@@ -3,28 +3,34 @@
 const { rateLimit } = require('express-rate-limit');
 const config = require('../config');
 
-const handler = (req, res, next, options) =>
-  res.status(options.statusCode).json({
-    error: { code: 'RATE_LIMITED', message: 'Too many requests, please try again later', requestId: req.id },
+/** Every limiter counts on its own, per client address. */
+const limiter = (limit, message, options = {}) =>
+  rateLimit({
+    windowMs: config.rateLimit.windowMs,
+    limit,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (req, res, next, o) => res.status(o.statusCode).json({ error: { code: 'RATE_LIMITED', message, requestId: req.id } }),
+    ...options,
   });
 
-const apiLimiter = rateLimit({
-  windowMs: config.rateLimit.windowMs,
-  limit: config.rateLimit.max,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  handler,
-  skip: () => config.isTest,
+const skipInTests = () => config.isTest && process.env.TEST_RATE_LIMIT !== 'true';
+
+// These two have a limiter of their own, so ordinary use of the app can never block them (or the reverse)
+const OWN_LIMIT = new Set(['/auth/login', '/auth/refresh']);
+const hasOwnLimit = (req) => req.method === 'POST' && OWN_LIMIT.has(req.path.toLowerCase().replace(/\/+$/, ''));
+
+const apiLimiter = limiter(config.rateLimit.max, 'Too many requests, please try again later', {
+  skip: (req) => skipInTests() || hasOwnLimit(req),
 });
 
-// Stricter limit for credential endpoints (brute-force protection)
-const authLimiter = rateLimit({
-  windowMs: config.rateLimit.windowMs,
-  limit: config.rateLimit.authMax,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  handler,
-  skip: () => config.isTest && process.env.TEST_RATE_LIMIT !== 'true',
+// Strict: stops guessing passwords. Only failed attempts count, so a whole office can sign in at 9 o'clock
+const authLimiter = limiter(config.rateLimit.authMax, 'Too many failed sign-in attempts, please try again later', {
+  skip: skipInTests,
+  skipSuccessfulRequests: true,
 });
 
-module.exports = { apiLimiter, authLimiter };
+// Generous: every page reload renews the session, often from one shared office address
+const refreshLimiter = limiter(config.rateLimit.refreshMax, 'Too many session renewals, please try again later', { skip: skipInTests });
+
+module.exports = { apiLimiter, authLimiter, refreshLimiter };

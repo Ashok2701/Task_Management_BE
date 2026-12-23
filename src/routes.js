@@ -23,6 +23,7 @@ const { catalogue } = require('./utils/enums');
 const { modulesFor, roleModules, SCOPE_BY_ROLE } = require('./config/modules');
 const { PERMISSIONS, ROLES, hasPermission } = require('./config/permissions');
 const lifecycle = require('./modules/tasks/lifecycle');
+const { taskCreateTeamIds } = require('./utils/scope');
 
 secured.get('/meta/enums', (req, res) => res.json({ data: catalogue() }));
 secured.get('/meta/task-lifecycle', (req, res) => res.json({ data: lifecycle.describe() }));
@@ -44,6 +45,7 @@ secured.get('/me/modules', async (req, res) =>
       scope: SCOPE_BY_ROLE[req.user.role] || 'own',
       managed_team_ids: req.user.managedTeamIds,
       viewable_team_ids: req.user.viewTeamIds,
+      task_create_team_ids: taskCreateTeamIds(req.user),
       modules: await modulesFor(req.user),
     },
   }));

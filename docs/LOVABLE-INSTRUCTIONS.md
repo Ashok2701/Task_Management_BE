@@ -8,7 +8,12 @@ Paste one step at a time into Lovable, together with `openapi.json`. Finish and 
 Use the existing TEMA NEXUS REST API described in openapi.json. Do not invent endpoints, fields or mock data.
 - Base URL comes from VITE_API_URL (ends with /api/v1). Send Authorization: Bearer <accessToken>.
 - Keep the access token in memory. On 401 TOKEN_EXPIRED call POST /auth/refresh once and repeat the request. Refresh
-  tokens work only once, so never run two refreshes at the same time.
+  tokens work only once, so never run two refreshes at the same time. If the refresh answers 429, keep the session, wait
+  the seconds given in the Retry-After header and try again. Sign out only when the refresh answers 401.
+- New task form: offer only the teams in task_create_team_ids from GET /auth/me (null means every team). Without the
+  task:assign permission the assignee is the signed-in person, or empty for the team's queue.
+- Without task:assign, offer no other owner on an existing task either, and only people of the own team as contributors.
+  Work for another team is a transfer with a reason, or a dependency.
 - Single records are { data }, lists are { data, meta: { page, pageSize, total, totalPages } }. Always page and filter
   on the server.
 - Errors are { error: { code, message, details, requestId } }. Show error.message. For 422 show details[].message at

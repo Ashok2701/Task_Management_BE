@@ -46,7 +46,7 @@ describe('Notifications', () => {
     const set = await as(org.users.paul).put('/api/v1/notifications/preferences/task.assigned', { in_app_enabled: false });
     expect(set.status).toBe(200);
     const before = await prisma.notifications.count({ where: { employee_id: org.users.paul.id } });
-    const t = (await as(org.users.fsLead).post('/api/v1/tasks', { task_title: 'Paul pref check', task_description: 'n/a', assigned_to: org.users.paul.id })).body.data;
+    const t = (await as(org.users.management).post('/api/v1/tasks', { task_title: 'Paul pref check', task_description: 'n/a', assigned_to: org.users.paul.id })).body.data;
     expect(t.task_id).toBeDefined();
     expect(await prisma.notifications.count({ where: { employee_id: org.users.paul.id } })).toBe(before);
   });

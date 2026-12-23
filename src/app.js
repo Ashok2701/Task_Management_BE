@@ -36,7 +36,7 @@ function createApp() {
         return cb(new Error('CORS_NOT_ALLOWED'));
       },
       credentials: true,
-      exposedHeaders: ['X-Request-Id', 'RateLimit', 'RateLimit-Policy', 'Content-Disposition'],
+      exposedHeaders: ['X-Request-Id', 'RateLimit', 'RateLimit-Policy', 'Retry-After', 'Content-Disposition'],
     })
   );
   // Raw body is kept for webhook signature verification

@@ -1,7 +1,16 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
-require('dotenv').config({ path: process.env.DOTENV_PATH || path.resolve(process.cwd(), '.env'), quiet: true });
+
+// The backend folder (where package.json is). IIS/iisnode starts the API from src/, so the
+// current folder is not reliable: .env and relative paths are looked up here.
+const ROOT = path.resolve(__dirname, '../..');
+const envFile =
+  process.env.DOTENV_PATH ||
+  [path.resolve(process.cwd(), '.env'), path.join(ROOT, '.env')].find((f) => fs.existsSync(f)) ||
+  path.join(ROOT, '.env');
+require('dotenv').config({ path: envFile, quiet: true });
 const { z } = require('zod');
 
 const bool = (def) =>
@@ -10,9 +19,28 @@ const bool = (def) =>
     .optional()
     .transform((v) => (v === undefined ? def : v === 'true' || v === '1'));
 
+// A TCP port, or the named pipe (\\.\pipe\…) or socket path that a host such as iisnode passes in PORT
+const isPipe = (v) => typeof v === 'string' && /^(\\\\[.?]\\pipe\\|\/)./i.test(v);
+const port = z.string().default('4000').transform((v, ctx) => {
+  if (isPipe(v)) return v;
+  const n = Number(v);
+  if (/^\d+$/.test(v) && n > 0 && n < 65536) return n;
+  ctx.addIssue({ code: 'custom', message: 'must be a port number (1-65535) or a named pipe' });
+  return z.NEVER;
+});
+
+/** Express "trust proxy": false, a number of proxies, or a list of addresses/subnets. */
+function trustProxy(value, listenOn) {
+  if (value === 'true') return 1;
+  if (/^\d+$/.test(value)) return Number(value) || false;
+  // on a named pipe every request comes through the web server on this machine
+  if (value === 'false') return isPipe(listenOn) ? 1 : false;
+  return value;
+}
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(4000),
+  PORT: port,
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
 
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 chars'),
@@ -43,7 +71,8 @@ const schema = z.object({
 
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(500),
-  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20), // failed sign-ins and password changes
+  REFRESH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(1000), // session renewal
 
   UPLOAD_DIR: z.string().default('./uploads'),
   UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
@@ -86,7 +115,7 @@ const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
   const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
   // eslint-disable-next-line no-console
-  console.error(`Invalid environment configuration:\n${issues}`);
+  console.error(`Invalid environment configuration:\n${issues}\nSettings file: ${envFile} (${fs.existsSync(envFile) ? 'found' : 'NOT FOUND'})`);
   process.exit(1);
 }
 
@@ -116,14 +145,15 @@ module.exports = {
   bcryptRounds: env.BCRYPT_ROUNDS,
   login: { maxFailed: env.LOGIN_MAX_FAILED, lockMinutes: env.LOGIN_LOCK_MINUTES },
   corsOrigins: env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
-  trustProxy: env.TRUST_PROXY === 'true' ? 1 : env.TRUST_PROXY === 'false' ? false : env.TRUST_PROXY,
+  trustProxy: trustProxy(env.TRUST_PROXY, env.PORT),
   rateLimit: {
     windowMs: env.RATE_LIMIT_WINDOW_MS,
     max: env.RATE_LIMIT_MAX,
     authMax: env.AUTH_RATE_LIMIT_MAX,
+    refreshMax: env.REFRESH_RATE_LIMIT_MAX,
   },
   upload: {
-    dir: path.resolve(env.UPLOAD_DIR),
+    dir: path.resolve(ROOT, env.UPLOAD_DIR),
     maxBytes: env.UPLOAD_MAX_BYTES,
     allowedMime: env.UPLOAD_ALLOWED_MIME.split(',').map((s) => s.trim()),
   },

@@ -78,8 +78,8 @@ const ERR = (description) => ({ description, content: { 'application/json': { sc
  */
 const R = [
   // Auth
-  ['post', '/auth/login', 'Auth', 'Sign in with email & password', { v: V.auth.login, auth: false, ok: 200, example: 'login', desc: 'Rate limited. Locks the account (423 ACCOUNT_LOCKED) after LOGIN_MAX_FAILED wrong passwords. Returns tokens, the employee, the mapped API role, managed team ids and the permission list for UI gating.' }],
-  ['post', '/auth/refresh', 'Auth', 'Rotate refresh token', { v: V.auth.refresh, auth: false, desc: 'Each refresh token is single-use. Re-using a rotated token revokes all sessions (TOKEN_REUSED).' }],
+  ['post', '/auth/login', 'Auth', 'Sign in with email & password', { v: V.auth.login, auth: false, ok: 200, example: 'login', desc: 'Rate limited per address (only failed attempts count). Locks the account (423 ACCOUNT_LOCKED) after LOGIN_MAX_FAILED wrong passwords. Returns tokens, the employee, the mapped API role, managed team ids and the permission list for UI gating.' }],
+  ['post', '/auth/refresh', 'Auth', 'Rotate refresh token', { v: V.auth.refresh, auth: false, desc: 'Has its own, higher rate limit. On 429 keep the session and retry after Retry-After seconds. Each refresh token is single-use. Re-using a rotated token revokes all sessions (TOKEN_REUSED).' }],
   ['post', '/auth/logout', 'Auth', 'Revoke a refresh token (or all sessions when omitted)', { v: V.auth.logout, ok: 204 }],
   ['get', '/auth/me', 'Auth', 'Current employee, role, managed teams, permissions and modules', {}],
   ['get', '/me/modules', 'Auth', 'Modules the frontend should load for this employee: path, scope (own/team/department/organisation) and allowed actions', {}],
@@ -125,7 +125,7 @@ const R = [
 
   // Tasks
   ['get', '/tasks', 'Tasks', 'List / search tasks visible to you', { v: V.tasks.list, desc: 'view=assigned|created|team|team_open|team_unassigned|claimable|dependencies|incoming_dependencies|verification. include_permissions=true adds the task-level permissions to every row. completed_from / completed_to filter on the completion date (completed_at); sort=closed_at sorts by it. Enum filters accept identifiers or labels, comma separated. Dashboard drill-down: bucket=all|open|completed|in_progress|new|on_hold|blocked|overdue plus team_id / client_id / project_id / department_id / assigned_to lists exactly the tasks behind a dashboard count (each dashboard row carries task_filter and drilldown). Each task has latest_update, overdue_days, days_since_last_update, planning and expected_completion_date.' }],
-  ['post', '/tasks', 'Tasks', 'Create a main task', { v: V.tasks.create, ok: 201, example: 'task', desc: 'One main task per work item: likely duplicates return 409 DUPLICATE_SUSPECTED with candidates. Resubmit with confirm_duplicate=true only after checking. task_number comes from the database sequence.' }],
+  ['post', '/tasks', 'Tasks', 'Create a main task', { v: V.tasks.create, ok: 201, example: 'task', desc: 'Without task:assign you create tasks only for yourself, or unassigned, in your own team; a Team Lead also for people and teams they lead; Management and above for everyone. Otherwise 403 TEAM_OUT_OF_SCOPE or ASSIGNEE_OUT_OF_SCOPE. One main task per work item: likely duplicates return 409 DUPLICATE_SUSPECTED with candidates. Resubmit with confirm_duplicate=true only after checking. task_number comes from the database sequence.' }],
   ['post', '/tasks/check-duplicates', 'Tasks', 'Preview duplicate candidates', { v: V.tasks.checkDuplicates }],
   ['get', '/tasks/{id}', 'Tasks', 'Task detail (assignments, dependencies, open issues, attachments, recent updates, permissions)', { v: V.tasks.byId }],
   ['patch', '/tasks/{id}', 'Tasks', 'Update task fields (audited)', { v: V.tasks.update }],
@@ -145,7 +145,7 @@ const R = [
   ['post', '/tasks/{id}/claim', 'Queues', 'Take an unassigned task of your own team', { v: V.tasks.byId, desc: '409 ALREADY_CLAIMED when someone else was faster. Switched off with setting task.claimEnabled.' }],
   ['post', '/tasks/{id}/escalate', 'Reminders', 'Escalate to the Team Lead, the assignee\'s manager and the project manager', { v: V.reminders.escalate, perm: 'permissions.can_escalate on the task', desc: 'Once per person, task and day (409 ALREADY_ESCALATED).' }],
   ['get', '/tasks/{id}/assignments', 'Tasks', 'Assignment history', { v: V.tasks.byId }],
-  ['post', '/tasks/{id}/assign', 'Tasks', 'Assign owner (primary) or add contributor', { v: V.tasks.assign, perm: 'Team Lead of the task team, creator, or Management/Admin', ok: 201 }],
+  ['post', '/tasks/{id}/assign', 'Tasks', 'Assign owner (primary) or add contributor', { v: V.tasks.assign, perm: 'Team Lead of the task team, creator, or Management/Admin', ok: 201, desc: 'A creator without task:assign can make only themselves the owner and add contributors only from their own team. Otherwise 403 ASSIGNEE_OUT_OF_SCOPE.' }],
   ['delete', '/tasks/{id}/assignments/{assignmentId}', 'Tasks', 'End an assignment', { v: V.tasks.endAssignment, ok: 204 }],
 
   // Dependencies
@@ -403,7 +403,7 @@ function build() {
               properties: {
                 code: {
                   type: 'string',
-                  examples: ['VALIDATION_ERROR', 'UNAUTHORIZED', 'TOKEN_EXPIRED', 'FORBIDDEN', 'NOT_FOUND', 'DUPLICATE_SUSPECTED', 'TASK_HAS_OPEN_ITEMS', 'INVALID_TRANSITION', 'ALREADY_CLAIMED', 'CONCURRENT_CHANGE', 'DAILY_HOURS_EXCEEDED', 'ENTRY_VOIDED', 'ALREADY_ESCALATED', 'RATE_LIMITED'],
+                  examples: ['VALIDATION_ERROR', 'UNAUTHORIZED', 'TOKEN_EXPIRED', 'FORBIDDEN', 'TEAM_OUT_OF_SCOPE', 'ASSIGNEE_OUT_OF_SCOPE', 'NOT_FOUND', 'DUPLICATE_SUSPECTED', 'TASK_HAS_OPEN_ITEMS', 'INVALID_TRANSITION', 'ALREADY_CLAIMED', 'CONCURRENT_CHANGE', 'DAILY_HOURS_EXCEEDED', 'ENTRY_VOIDED', 'ALREADY_ESCALATED', 'RATE_LIMITED'],
                 },
                 message: { type: 'string' },
                 details: {},

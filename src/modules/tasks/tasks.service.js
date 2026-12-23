@@ -19,7 +19,8 @@ const { withActor } = require('../../utils/db');
 const { fingerprint, similarity } = require('../../utils/text');
 const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeMini, teamMini, clientMini, projectMini } = require('../../utils/sanitize');
-const { taskVisibilityWhere, canViewTask, canEditTask, canAssignTask } = require('../../utils/scope');
+const { hasPermission, PERMISSIONS } = require('../../config/permissions');
+const { taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, taskCreateTeamIds } = require('../../utils/scope');
 const { label } = require('../../utils/enums');
 const settings = require('../../services/settings.service');
 const lifecycle = require('./lifecycle');
@@ -337,15 +338,55 @@ async function notifyAssignment(tx, user, task, assignee, note) {
   );
 }
 
+/** Is this person in a team the user belongs to or leads, or the lead of such a team? */
+async function inOwnTeams(user, employee, db = prisma) {
+  const allowed = taskCreateTeamIds(user);
+  if (!allowed || allowed.includes(employee.team_id)) return true;
+  return (await db.teams.count({ where: { team_id: { in: allowed }, team_lead_employee_id: employee.employee_id } })) > 0;
+}
+
 /**
- * Core task creation – shared by the REST API, meeting action items and intake drafts.
+ * Whom the user may make the owner of a new task: a Team Lead people of their teams, Management and
+ * above everyone, everybody else only themselves (also when they assign their own task later).
+ */
+async function assertOwnerInScope(user, employee, db = prisma) {
+  if (employee.employee_id === user.id) return;
+  if (!hasPermission(user.role, PERMISSIONS.TASK_ASSIGN)) {
+    throw new ApiError(403, 'ASSIGNEE_OUT_OF_SCOPE', 'You can give a task only to yourself. Leave it unassigned for your team\'s queue, or transfer it to another team with a reason.');
+  }
+  if (!(await inOwnTeams(user, employee, db))) {
+    throw new ApiError(403, 'ASSIGNEE_OUT_OF_SCOPE', 'You can assign a new task only to people of your own teams. Use a transfer or a dependency for another team.');
+  }
+}
+
+/**
+ * The team a new task goes to, or 403 when it is outside the user's scope. Everybody below
+ * Management creates tasks for their own team or a team they lead. A Team Lead may assign them to
+ * people of those teams, everybody else only to themselves. Work for another team goes through a
+ * dependency or a transfer.
+ */
+async function teamForNewTask(user, data, assignee, db = prisma) {
+  const teamId = data.team_id || assignee?.team_id || user.teamId || null;
+  const allowed = taskCreateTeamIds(user);
+  if (!allowed) return teamId;
+  const refuse = (message) => {
+    throw new ApiError(403, 'TEAM_OUT_OF_SCOPE', message, { allowed_team_ids: allowed });
+  };
+  if (teamId && !allowed.includes(teamId)) {
+    refuse('You can create tasks only for your own team. Ask the other team for help with a dependency, or have the task transferred.');
+  }
+  if (assignee) await assertOwnerInScope(user, assignee, db);
+  return teamId;
+}
+
+/**
+ * Core task creation – shared by the REST API, calls, meeting action items and intake drafts.
  * Must run inside withActor() so the status trigger knows the actor.
  */
 async function createTaskTx(tx, user, data, { source = 'Manual', ctx, duplicateOf } = {}) {
   const assignedTo = data.assigned_to || null;
   const assignee = assignedTo ? await activeEmployee(assignedTo, 'Assignee', tx) : null;
-  let teamId = data.team_id;
-  if (!teamId) teamId = assignee?.team_id || user.teamId || null;
+  const teamId = await teamForNewTask(user, data, assignee, tx);
 
   const task = await tx.tasks.create({
     data: {
@@ -386,7 +427,8 @@ async function createTaskTx(tx, user, data, { source = 'Manual', ctx, duplicateO
 async function create(user, body, ctx) {
   const { confirm_duplicate: confirm, ...data } = body;
   Object.assign(data, await resolveClientProject(data));
-  if (data.assigned_to) await activeEmployee(data.assigned_to, 'Assignee');
+  const assignee = data.assigned_to ? await activeEmployee(data.assigned_to, 'Assignee') : null;
+  await teamForNewTask(user, data, assignee);
   if (data.reviewer_id) await assertReviewer(data.reviewer_id, data.assigned_to);
 
   const candidates = await findDuplicateCandidates(user, data);
@@ -794,6 +836,13 @@ async function assign(user, id, { employee_id: employeeId, note, primary = true 
   if (!canAssignTask(user, task)) throw ApiError.forbidden('You cannot assign this task');
   if (CLOSED.includes(task.status)) throw ApiError.conflict('Closed tasks cannot be reassigned');
   const assignee = await activeEmployee(employeeId, 'Assignee');
+  // The creator of a task may assign it, but without task:assign not further than when creating one
+  if (!hasPermission(user.role, PERMISSIONS.TASK_ASSIGN)) {
+    if (primary) await assertOwnerInScope(user, assignee);
+    else if (!(await inOwnTeams(user, assignee))) {
+      throw new ApiError(403, 'ASSIGNEE_OUT_OF_SCOPE', 'You can add only people of your own team as contributors. Use a dependency for help from another team.');
+    }
+  }
   const alreadyActive = task.task_assignments.some((a) => a.employee_id === employeeId);
   if (!primary && alreadyActive) throw ApiError.conflict('Employee is already assigned to this task');
   if (primary && task.assigned_to === employeeId) throw ApiError.conflict('Employee already owns this task');
