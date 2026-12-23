@@ -33,7 +33,7 @@ async function main() {
       "SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='tema_nexus' AND table_name IN ('employee_credentials','refresh_tokens')"
     );
     console.log(`login tables from db/001_app_auth.sql present: ${auth[0].n === 2 ? 'yes' : 'NO – run db/001_app_auth.sql before logging in'}`);
-    // Which optional scripts from db/ have been run. The API needs 007, 008 and 009.
+    // Which optional scripts from db/ have been run. The API needs 007 to 010.
     const [has] = await tx.$queryRawUnsafe(`
       SELECT to_regclass('tema_nexus.task_planning') IS NOT NULL AS s007,
              to_regclass('tema_nexus.reminder_log') IS NOT NULL
@@ -42,12 +42,15 @@ async function main() {
              EXISTS (SELECT 1 FROM tema_nexus.audit_logs WHERE action = 'DEPARTMENT_MAPPING_ERP') AS s006,
              EXISTS (SELECT 1 FROM tema_nexus.roles WHERE role_name = 'SuperAdmin')
                AND NOT EXISTS (SELECT 1 FROM tema_nexus.roles WHERE role_name = 'Admin') AS s009,
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'tema_nexus' AND table_name = 'employee_roles' AND column_name = 'is_primary')
+               AND EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'work_calendar_type_check' AND pg_get_constraintdef(oid) LIKE '%Exemption%') AS s010,
              (SELECT string_agg(team_name, ', ' ORDER BY team_name) FROM tema_nexus.teams WHERE is_active AND department_id IS NULL) AS no_dept`);
     console.log('\nupgrade scripts:');
     console.log(`  006_fix_dashboard_data.sql   ${!has.s006 ? 'NOT RUN – puts all teams in the ERP department' : has.undated || has.no_dept ? `to do – ${has.undated} completed tasks without a closing date; teams without a department: ${has.no_dept || 'none'}` : 'nothing left to fix'}`);
     console.log(`  007_task_planning.sql        ${has.s007 ? 'done' : 'NOT RUN – required'}`);
     console.log(`  008_work_management.sql      ${has.s008 ? 'done' : 'NOT RUN – required'}`);
     console.log(`  009_roles_and_teams.sql      ${has.s009 ? 'done' : 'NOT RUN – required; until then nobody has Super Admin access'}`);
+    console.log(`  010_roles_calendar_corrections.sql  ${has.s010 ? 'done' : 'NOT RUN – required; run it before starting the new version'}`);
   } finally {
     await db.query('ROLLBACK').catch(() => {});
     await db.end();

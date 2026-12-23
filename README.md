@@ -113,12 +113,12 @@ Each request goes **route → middleware (auth, RBAC, validation) → controller
 
 ### Role mapping
 
-`tema_nexus.roles.role_name` is free text. `src/config/roles.js` maps it onto seven API roles. An employee may hold several roles; the highest wins. The `team_lead_employee_id` of a team is always at least TEAM_LEAD.
+`tema_nexus.roles.role_name` is free text. `src/config/roles.js` maps it onto seven API roles. An employee may hold several roles and has the rights of all of them; the highest decides `role`. One role is marked as the primary one (`primary_role_id`, a label only). `PUT /employees/{id}/roles` keeps secondary roles unless they are named in `remove_role_ids`. The `team_lead_employee_id` of a team is always at least TEAM_LEAD.
 
 | Your role_name | API role | In short |
 |---|---|---|
-| SuperAdmin | SUPER_ADMIN | Everything, including settings, the audit trail and granting Administrator |
-| Administrator | ADMIN | Adds employees, teams, clients and projects; sees and manages all work |
+| SuperAdmin | SUPER_ADMIN | Everything, including all settings, the audit trail and granting Administrator |
+| Administrator | ADMIN | Adds employees, teams, clients and projects; sets the weekly days off; sees and manages all work |
 | Management | MANAGEMENT | Sees and manages all clients, projects, tasks and employees; org-wide reports. No teams/departments, settings, audit trail or granting Admin |
 | *(Department Head, not in use)* | DEPARTMENT_HEAD | The teams of their department |
 | Scrum Master | SCRUM_MASTER | View only: tasks, daily reporting, blockers and reports of the teams given to them (`PUT /employees/{id}/scrum-teams`), plus reminders |
@@ -139,7 +139,8 @@ Each request goes **route → middleware (auth, RBAC, validation) → controller
 | Reminders, leave & holidays | – | ✓ | ✓ | ✓ | ✓ |
 | Clients, projects, employees | – | – | manage | manage | manage |
 | Teams | – | – | view | manage | manage |
-| Audit trail, settings | – | – | – | – | ✓ |
+| Settings | – | – | – | weekly days off, and automatic reminders if named by a Super Admin | ✓ |
+| Audit trail | – | – | – | – | ✓ |
 
 A Scrum Master has the Team Lead's modules without intake and leave. A Super Admin can hide modules per role with the setting `modules.hiddenByRole`; hiding never changes what the API allows.
 
@@ -160,11 +161,13 @@ A Scrum Master has the Team Lead's modules without intake and leave. A Super Adm
 | Missing submissions, team dashboard, team reports | – | ✓ (led) | ✓ (dept) | ✓ | ✓ | ✓ |
 | Management dashboard, org reports, all intake | – | – | – | ✓ | ✓ | ✓ |
 | Delete tasks | – | – | ✓ | ✓ | ✓ | ✓ |
-| Send reminders, record leave of their people | – | ✓ (led) | ✓ (dept) | ✓ | ✓ | ✓ |
+| Send reminders, record leave and exemptions of their people | – | ✓ (led) | ✓ (dept) | ✓ | ✓ | ✓ |
 | Employees, logins, roles | – | – | – | ✓ | ✓ | ✓ |
 | Teams, departments | – | – | – | – | ✓ | ✓ |
 | Grant SuperAdmin/Administrator, change such an account | – | – | – | – | – | ✓ |
-| Audit logs, application settings | – | – | – | – | – | ✓ |
+| Weekly days off (`calendar.weeklyOffDays`) | – | – | – | – | ✓ | ✓ |
+| Automatic reminders (`reminders.dailyUpdate`, `.escalation`, `.overdue`) | – | – | – | – | if named in `reminders.administrators` | ✓ |
+| Audit logs, all other settings | – | – | – | – | – | ✓ |
 
 The Scrum Master column and every single permission are in **[docs/INTEGRATION.md](docs/INTEGRATION.md)** §4, and live at `GET /meta/role-permissions`.
 
@@ -219,8 +222,8 @@ John (Full Stack) owns TSK-…42 ──POST /tasks/{id}/dependencies { allocated
 - Per-event preferences in `notification_preferences` (`in_app_enabled`, `email_enabled`, `whatsapp_enabled`), via `/notifications/preferences`.
 - Email and WhatsApp channels are disabled by default; when enabled they are sent after the transaction commits. WhatsApp needs a phone number per employee, which `employees` doesn't have yet.
 - **Manual reminders:** `POST /reminders` (Scrum Master, Team Lead and above). `reminder_log` allows the same reminder once per person and day.
-- **Scheduled reminders** (`src/jobs/reminder.job.js`) for missing daily updates and long overdue tasks are off until enabled in the settings `reminders.dailyUpdate` and `reminders.escalation`. People on leave, weekly days off and holidays (`/calendar`) are skipped.
-- **Overdue reminders** (`src/jobs/overdue.job.js`) notify assignee, creator and team lead for overdue tasks and dependencies, at most once per `OVERDUE_RENOTIFY_HOURS`.
+- **Scheduled reminders** (`src/jobs/reminder.job.js`) for missing daily updates and long overdue tasks are off until enabled in the settings `reminders.dailyUpdate` and `reminders.escalation`. People on leave or exempt, weekly days off and holidays (`/calendar`) are skipped.
+- **Overdue reminders** (`src/jobs/overdue.job.js`), off until enabled in the setting `reminders.overdue`, notify assignee, creator and team lead for overdue tasks and dependencies, at most once per `OVERDUE_RENOTIFY_HOURS`.
 
 ### 5.7 Daily submissions, meetings, calls
 
@@ -253,7 +256,7 @@ John (Full Stack) owns TSK-…42 ──POST /tasks/{id}/dependencies { allocated
 |---|---|---|
 | 400 | `BAD_REQUEST`, `CHECK_CONSTRAINT` | Invalid input, or a database CHECK rule was violated |
 | 401 | `UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`, `TOKEN_REUSED`, `INVALID_CREDENTIALS`, `INVALID_SIGNATURE` | Authentication |
-| 403 | `FORBIDDEN`, `TEAM_OUT_OF_SCOPE`, `ASSIGNEE_OUT_OF_SCOPE` | Role or permission doesn't allow it; a new task for a team or person outside your scope |
+| 403 | `FORBIDDEN`, `TEAM_OUT_OF_SCOPE`, `ASSIGNEE_OUT_OF_SCOPE` | Role or permission doesn't allow it; a new task for a team or person outside your scope; an assignment or transfer to a person without `task:assign` |
 | 404 | `NOT_FOUND`, `ROUTE_NOT_FOUND` | Missing, or not visible to you |
 | 409 | `CONFLICT`, `UNIQUE_CONSTRAINT`, `DUPLICATE_SUSPECTED`, `TASK_HAS_OPEN_ITEMS`, `LEAD_ACCEPTANCE_REQUIRED`, `INVALID_TRANSITION`, `ALREADY_CLAIMED`, `CONCURRENT_CHANGE`, `DAILY_HOURS_EXCEEDED`, `ENTRY_VOIDED`, `IDEMPOTENCY_KEY_REUSED`, `ALREADY_ESCALATED` | State or duplicate conflicts |
 | 413 / 415 | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE` | Uploads |
@@ -331,7 +334,7 @@ GET /api/v1/reports/tasks?group_by=client&from=2026-11-01&to=2026-11-30&format=c
 ```bash
 # needs a local PostgreSQL; the test DB is dropped and rebuilt from db/schema/tema_nexus.sql + db/001_app_auth.sql
 export TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/tema_nexus_test?schema=tema_nexus
-npm test            # 98 integration tests
+npm test            # integration tests
 ```
 
 The test database name must end in `_test`; the setup refuses anything else. Suites cover auth and lockout, role mapping, RBAC and visibility, employees/teams/clients/projects, the task lifecycle and trigger-written history, the duplicate guard, the full John → Paul dependency workflow (including trigger notifications), issues, notifications and preferences, overdue reminders, daily submissions, meetings, calls, uploads, dashboards and view-based reports, settings, webhooks and the intake review flow, and OpenAPI validity.
@@ -345,7 +348,7 @@ The test database name must end in `_test`; the setup refuses anything else. Sui
 Full step-by-step guide: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** (database settings, PM2 or Docker, nginx + HTTPS, updates, Windows with IIS).
 
 1. Set `DATABASE_URL` (`…?schema=tema_nexus`; URL-encode special characters in the password; add `&sslmode=require` for managed databases), JWT secrets, `CORS_ORIGINS`, `NODE_ENV=production`, `TRUST_PROXY=1`.
-2. Run `db/001_app_auth.sql` (and optionally `db/002_roles_and_teams.sql`), then `db/007_task_planning.sql`, `db/008_work_management.sql` and `db/009_roles_and_teams.sql` once on the database (`npm run db:check` shows what is missing), then `npm run admin:create`.
+2. Run `db/001_app_auth.sql` (and optionally `db/002_roles_and_teams.sql`), then `db/007_task_planning.sql`, `db/008_work_management.sql`, `db/009_roles_and_teams.sql` and `db/010_roles_calendar_corrections.sql` once on the database (`npm run db:check` shows what is missing), then `npm run admin:create`.
 3. `npm ci --omit=dev` (runs `prisma generate`), then `pm2 start ecosystem.config.js --env production` (API + one job worker) or `docker compose -f deploy/docker-compose.prod.yml up -d --build`. Health check: `GET /health`.
 4. Put nginx in front (`deploy/nginx.conf`) with a certificate from certbot.
 5. No migrations run at startup or on release. Schema changes are made in the database, then reflected with `npx prisma db pull` (review the diff – relation names are hand-tuned).

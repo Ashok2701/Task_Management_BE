@@ -6,10 +6,8 @@
  */
 const config = require('../config');
 const logger = require('../config/logger');
-const { runOverdueCheck } = require('./overdue.job');
+const { runScheduledOverdueCheck } = require('./overdue.job');
 const { runDailyUpdateReminder, runEscalationDigest } = require('./reminder.job');
-const { dayInfo } = require('../modules/calendar/calendar.service');
-const { businessDate } = require('../utils/dates');
 
 const REMINDER_CHECK_MS = 5 * 60 * 1000;
 
@@ -34,8 +32,8 @@ function every(ms, name, fn) {
 }
 
 function start() {
-  // No overdue messages on weekly days off and holidays
-  every(config.jobs.overdueIntervalMs, 'overdue-reminders', async () => ((await dayInfo(businessDate())).is_working_day ? runOverdueCheck() : 'non-working day'));
+  // Each one checks its own setting (reminders.*) on every run; all are off by default
+  every(config.jobs.overdueIntervalMs, 'overdue-reminders', () => runScheduledOverdueCheck());
   every(REMINDER_CHECK_MS, 'daily-update-reminders', () => runDailyUpdateReminder());
   every(REMINDER_CHECK_MS, 'escalation-digest', () => runEscalationDigest());
   logger.info('Background jobs started');

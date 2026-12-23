@@ -44,13 +44,13 @@ describe('Modules by role (/me/modules)', () => {
     expect(keys(res)).not.toContain('audit');
   });
 
-  test('admin can manage employees, clients and projects but not settings or audit', async () => {
+  test('admin can manage employees, clients and projects and reaches settings, but not the audit trail', async () => {
     const res = await as(org.users.opsAdmin).get('/api/v1/me/modules');
     expect(res.body.data.role).toBe('ADMIN');
     expect(mod(res, 'employees').actions).toEqual(expect.arrayContaining(['create', 'update']));
     expect(mod(res, 'clients').actions).toContain('create');
     expect(mod(res, 'projects').actions).toContain('create');
-    expect(keys(res)).not.toContain('settings');
+    expect(keys(res)).toContain('settings'); // weekly days off
     expect(keys(res)).not.toContain('audit');
   });
 
@@ -123,8 +123,9 @@ describe('Role rules enforced by the API', () => {
     expect(e.status).toBe(201);
   });
 
-  test('admin cannot reach settings or the audit trail', async () => {
-    expect((await as(org.users.opsAdmin).get('/api/v1/settings')).status).toBe(403);
+  test('admin sees only the working-day and reminder settings, and not the audit trail', async () => {
+    const seen = await as(org.users.opsAdmin).get('/api/v1/settings');
+    expect(seen.body.data.map((s) => s.setting_key).sort()).toEqual(['calendar.weeklyOffDays', 'reminders.dailyUpdate', 'reminders.escalation', 'reminders.overdue']);
     expect((await as(org.users.opsAdmin).get('/api/v1/audit-logs')).status).toBe(403);
     expect((await as(org.users.admin).get('/api/v1/audit-logs')).status).toBe(200);
   });

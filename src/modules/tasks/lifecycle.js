@@ -11,6 +11,7 @@ const { label } = require('../../utils/enums');
 
 const CLOSED = ['Completed', 'Cancelled'];
 const OPEN_DEP = ['Assigned', 'Acknowledged', 'In_Progress', 'Blocked'];
+const VERIFYING = ['Ready_for_Testing', 'Testing'];
 const REOPEN_TO = ['Reopened', 'In_Progress', 'Assigned', 'New'];
 
 const TRANSITIONS = Object.freeze({
@@ -89,9 +90,12 @@ function permissionsFor(user, task, { claimEnabled = true } = {}) {
     can_change_status: canChangeStatus(user, task),
     can_reopen: closed && canClose(user, task),
     can_cancel: !closed && canCancel(user, task),
-    can_verify: ['Ready_for_Testing', 'Testing'].includes(task.status) && canClose(user, task),
+    can_verify: VERIFYING.includes(task.status) && canClose(user, task),
     can_claim: claimEnabled && isClaimable(user, task),
     can_transfer: !closed && edit,
+    // without this a transfer goes to the receiving team's queue, and a task can be given only to oneself
+    can_assign_others: !closed && canAssignTask(user, task) && hasPermission(user.role, P.TASK_ASSIGN),
+    can_transfer_to_employee: !closed && edit && hasPermission(user.role, P.TASK_ASSIGN),
     can_set_reviewer: !closed && canAssignTask(user, task),
     can_plan: edit || assignee,
     can_raise_dependency: !closed && (edit || assignee),
@@ -143,4 +147,4 @@ function describe() {
   };
 }
 
-module.exports = { CLOSED, OPEN_DEP, TRANSITIONS, isAssignee, isReviewer, canClose, refusal, isClaimable, claimableStatus, openDependencies, permissionsFor, describe };
+module.exports = { VERIFYING, CLOSED, OPEN_DEP, TRANSITIONS, isAssignee, isReviewer, canClose, refusal, isClaimable, claimableStatus, openDependencies, permissionsFor, describe };

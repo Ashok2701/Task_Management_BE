@@ -7,7 +7,7 @@ const auth = require('../auth/auth.service');
 const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeDirectory } = require('../../utils/sanitize');
 const { hasPermission, PERMISSIONS: P, ROLE_RANK } = require('../../config/permissions');
-const { effectiveRole } = require('../../config/roles');
+const { effectiveRole, primaryRole, describeRoles } = require('../../config/roles');
 
 /**
  * Only a Super Admin may grant Admin/Super Admin, or touch an account that holds one.
@@ -34,6 +34,7 @@ async function assertManageable(actor, id) {
 const withRole = (e) => e && {
   ...e,
   api_role: effectiveRole(e.employee_roles.map((r) => r.role.role_name)),
+  ...describeRoles(e.employee_roles),
 };
 
 async function list(actor, q) {
@@ -72,13 +73,14 @@ async function get(actor, id) {
 }
 
 async function create(actor, body, ctx) {
-  const { role_ids = [], password, ...data } = body;
+  const { role_ids = [], primary_role_id: primaryId, password, ...data } = body;
+  if (primaryId && !role_ids.includes(primaryId)) throw ApiError.badRequest('primary_role_id must be one of role_ids');
   await assertGrantable(actor, role_ids);
   const emp = await prisma.$transaction(async (tx) => {
     const e = await tx.employees.create({ data });
     if (role_ids.length) {
       await tx.employee_roles.createMany({
-        data: role_ids.map((role_id) => ({ employee_id: e.employee_id, role_id, assigned_by: ctx.actorId })),
+        data: role_ids.map((role_id) => ({ employee_id: e.employee_id, role_id, assigned_by: ctx.actorId, is_primary: role_id === primaryId })),
       });
     }
     if (password) await auth.setPassword(e.employee_id, password, tx);
@@ -111,26 +113,54 @@ async function update(actor, id, data, ctx) {
   return get(actor, id);
 }
 
-async function setRoles(actor, id, roleIds, ctx) {
+/**
+ * Changes roles without losing any by accident. role_ids are the roles the employee should have:
+ * they are added, and the primary role is replaced when it is not among them. Any other role the
+ * employee holds stays, and is only taken away when it is named in remove_role_ids.
+ */
+async function setRoles(actor, id, { role_ids: ids, primary_role_id: primaryId, remove_role_ids: remove = [] }, ctx) {
+  const wanted = [...new Set(ids)];
   if (actor.id === id) throw ApiError.badRequest('You cannot change your own roles');
+  if (wanted.some((r) => remove.includes(r))) throw ApiError.badRequest('A role cannot be in both role_ids and remove_role_ids');
   await assertManageable(actor, id);
-  await assertGrantable(actor, roleIds);
-  const before = await prisma.employee_roles.findMany({ where: { employee_id: id }, include: { role: true } });
-  await prisma.$transaction([
-    prisma.employee_roles.deleteMany({ where: { employee_id: id, role_id: { notIn: roleIds } } }),
-    prisma.employee_roles.createMany({
-      data: roleIds.map((role_id) => ({ employee_id: id, role_id, assigned_by: actor.id })),
-      skipDuplicates: true,
-    }),
-  ]);
-  await audit.record(ctx, {
-    action: 'EMPLOYEE_ROLE_CHANGE',
-    entityType: 'employee',
-    entityId: id,
-    before: { roles: before.map((r) => r.role.role_name) },
-    after: { role_ids: roleIds },
+  await assertGrantable(actor, wanted);
+  if ((await prisma.roles.count({ where: { role_id: { in: wanted } } })) !== wanted.length) throw ApiError.badRequest('Role not found');
+
+  const kept = await prisma.$transaction(async (tx) => {
+    // one change per employee at a time
+    const [locked] = await tx.$queryRaw`SELECT employee_id FROM tema_nexus.employees WHERE employee_id = ${id}::uuid AND deleted_at IS NULL FOR UPDATE`;
+    if (!locked) throw ApiError.notFound('Employee');
+    const read = () => tx.employee_roles.findMany({ where: { employee_id: id }, select: { role_id: true, is_primary: true, role: { select: { role_id: true, role_name: true } } } });
+    const before = await read();
+    const oldPrimary = primaryRole(before);
+    const gone = before.filter((r) => remove.includes(r.role_id) || (r === oldPrimary && !wanted.includes(r.role_id)));
+    const extra = before.filter((r) => !wanted.includes(r.role_id) && !gone.includes(r)); // secondary roles nobody asked to remove
+
+    await tx.employee_roles.deleteMany({ where: { employee_id: id, role_id: { in: gone.map((r) => r.role_id) } } });
+    await tx.employee_roles.createMany({ data: wanted.map((role_id) => ({ employee_id: id, role_id, assigned_by: actor.id })), skipDuplicates: true });
+
+    const now = await read();
+    if (primaryId && !now.some((r) => r.role_id === primaryId)) throw ApiError.badRequest('primary_role_id must be one of the roles the employee has');
+    const primary = primaryId
+      || now.find((r) => r.is_primary)?.role_id
+      || primaryRole(now.filter((r) => wanted.includes(r.role_id)))?.role_id
+      || primaryRole(now)?.role_id;
+    if (primary) {
+      await tx.employee_roles.updateMany({ where: { employee_id: id, is_primary: true, role_id: { not: primary } }, data: { is_primary: false } });
+      await tx.employee_roles.updateMany({ where: { employee_id: id, role_id: primary }, data: { is_primary: true } });
+    }
+
+    const names = (rows) => rows.map((r) => r.role.role_name).sort();
+    await audit.record(ctx, {
+      action: 'EMPLOYEE_ROLE_CHANGE',
+      entityType: 'employee',
+      entityId: id,
+      before: { roles: names(before), primary_role: oldPrimary?.role.role_name || null },
+      after: { roles: names(now), primary_role: now.find((r) => r.role_id === primary)?.role.role_name || null, removed: names(gone), kept: names(extra) },
+    }, tx);
+    return extra.map((r) => r.role);
   });
-  return get(actor, id);
+  return { ...(await get(actor, id)), kept_roles: kept };
 }
 
 /** Teams a Scrum Master may see. They only take effect while the employee holds the Scrum Master role. */

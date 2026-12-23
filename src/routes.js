@@ -44,6 +44,7 @@ secured.get('/me/modules', async (req, res) =>
       role: req.user.role,
       scope: SCOPE_BY_ROLE[req.user.role] || 'own',
       managed_team_ids: req.user.managedTeamIds,
+      scrum_team_ids: req.user.scrumTeamIds,
       viewable_team_ids: req.user.viewTeamIds,
       task_create_team_ids: taskCreateTeamIds(req.user),
       modules: await modulesFor(req.user),

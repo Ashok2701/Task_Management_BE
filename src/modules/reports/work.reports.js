@@ -108,7 +108,7 @@ async function submissionCompliance(user, q) {
   const rows = compliance.summarise(await compliance.dailyStatus({ from: q.from, to: q.to, employeeIds: people.map((p) => p.employee_id) }));
   rows.sort((a, b) => (a.compliance_percent ?? 101) - (b.compliance_percent ?? 101) || a.employee_name.localeCompare(b.employee_name));
   const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
-  const totals = { expected_days: sum('expected_days'), submitted: sum('submitted'), late: sum('late'), missing: sum('missing'), on_leave: sum('on_leave') };
+  const totals = { expected_days: sum('expected_days'), submitted: sum('submitted'), late: sum('late'), missing: sum('missing'), on_leave: sum('on_leave'), exempt: sum('exempt') };
   totals.compliance_percent = totals.expected_days ? Math.round(((totals.submitted + totals.late) / totals.expected_days) * 1000) / 10 : null;
   return { from: q.from, to: q.to, totals, rows };
 }

@@ -41,6 +41,24 @@ function effectiveRole(roleNames = [], { leadsATeam = false } = {}) {
   return best;
 }
 
+/**
+ * The primary role among employee_roles rows ({ is_primary, role }): the one marked as such, else the
+ * highest. It is a label for people; access always follows effectiveRole() over all roles.
+ */
+const rankOf = (r) => ROLE_RANK[mapRoleName(r.role.role_name)] || 0;
+const primaryRole = (rows) => rows.find((r) => r.is_primary) || [...rows].sort((a, b) => rankOf(b) - rankOf(a))[0] || null;
+
+/** What the API returns about an employee's roles. */
+function describeRoles(rows) {
+  const primary = primaryRole(rows);
+  return {
+    roles: [...rows].sort((a, b) => (b === primary) - (a === primary) || rankOf(b) - rankOf(a)).map((r) => ({
+      role_id: r.role.role_id, role_name: r.role.role_name, api_role: mapRoleName(r.role.role_name) || 'EMPLOYEE', is_primary: r === primary,
+    })),
+    primary_role_id: primary?.role.role_id || null,
+  };
+}
+
 /** Preferred role_name to store for an API role (used when an admin grants a role). */
 const CANONICAL_NAME = {
   EMPLOYEE: 'Employee',
@@ -52,4 +70,4 @@ const CANONICAL_NAME = {
   SUPER_ADMIN: 'SuperAdmin',
 };
 
-module.exports = { mapRoleName, effectiveRole, CANONICAL_NAME, ALIASES };
+module.exports = { mapRoleName, effectiveRole, primaryRole, describeRoles, CANONICAL_NAME, ALIASES };

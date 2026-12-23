@@ -2,10 +2,12 @@
 
 const prisma = require('../config/prisma');
 const { z, id } = require('../middleware/validate');
+const { PERMISSIONS: P, userCan } = require('../config/permissions');
 
 /**
  * Runtime settings stored in tema_nexus.application_settings.
- * Only whitelisted keys are writable through the API.
+ * Only whitelisted keys are writable through the API. `permission` says who may change a key
+ * (default settings:manage, Super Admin).
  */
 const SETTINGS = {
   // false | true | { teamIds: [...] } – dependency waits for the Team Lead to allocate an employee
@@ -46,20 +48,35 @@ const SETTINGS = {
   },
   // 0 = Sunday … 6 = Saturday
   'calendar.weeklyOffDays': {
-    schema: z.array(z.number().int().min(0).max(6)).max(6),
+    permission: P.WORKING_DAYS_MANAGE,
+    schema: z.array(z.number().int().min(0).max(6)).max(6).transform((v) => [...new Set(v)].sort()),
     default: [0, 6],
     description: 'Weekly non-working days (0 = Sunday … 6 = Saturday)',
   },
   // Scheduled reminders are off until switched on, so deploying never starts messaging people by itself
+  'reminders.overdue': {
+    permission: P.REMINDER_CONFIGURE,
+    schema: z.object({ enabled: z.boolean() }),
+    default: { enabled: false },
+    description: 'Automatic messages about overdue tasks and dependencies on working days',
+  },
   'reminders.dailyUpdate': {
+    permission: P.REMINDER_CONFIGURE,
     schema: z.object({ enabled: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM') }),
     default: { enabled: false, time: '18:30' },
     description: 'Automatic reminder to employees with no daily submission, at this time on working days',
   },
   'reminders.escalation': {
+    permission: P.REMINDER_CONFIGURE,
     schema: z.object({ enabled: z.boolean(), overdueDays: z.number().int().min(1).max(365), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM') }),
     default: { enabled: false, overdueDays: 3, time: '10:00' },
     description: 'Daily digest to Team Leads of tasks overdue by more than overdueDays',
+  },
+  // Super Admins always may. A name only counts while that person is an Administrator.
+  'reminders.administrators': {
+    schema: z.array(id).max(100).transform((v) => [...new Set(v)]),
+    default: [],
+    description: 'Administrators (employee ids) who may configure automatic reminders',
   },
   // { "EMPLOYEE": ["calls"] } hides menu modules for a role. It can only hide, never grant.
   'modules.hiddenByRole': {
@@ -78,16 +95,22 @@ async function get(key, tx = prisma) {
   return parsed.success ? parsed.data : def.default;
 }
 
-async function list() {
+/** May the user change this key? */
+const canSet = (user, key) => userCan(user, SETTINGS[key].permission || P.SETTINGS_MANAGE);
+
+/** Super Admin: everything. An Administrator: weekly days off and automatic reminders, `writable` if they may change them. */
+async function list(user) {
+  const all = userCan(user, P.SETTINGS_MANAGE);
   const rows = await prisma.application_settings.findMany({ orderBy: { setting_key: 'asc' } });
   const byKey = new Map(rows.map((r) => [r.setting_key, r]));
-  const out = Object.entries(SETTINGS).map(([key, d]) => ({
+  const out = Object.entries(SETTINGS).filter(([, d]) => all || d.permission).map(([key, d]) => ({
     setting_key: key,
     setting_value: byKey.get(key)?.setting_value ?? d.default,
     description: byKey.get(key)?.description ?? d.description,
     is_default: !byKey.has(key),
-    writable: true,
+    writable: canSet(user, key),
   }));
+  if (!all) return out;
   for (const r of rows) {
     if (SETTINGS[r.setting_key]) continue;
     out.push({
@@ -101,12 +124,12 @@ async function list() {
   return out;
 }
 
-async function set(key, value, actorId) {
-  return prisma.application_settings.upsert({
+async function set(key, value, actorId, tx = prisma) {
+  return tx.application_settings.upsert({
     where: { setting_key: key },
     update: { setting_value: value, updated_by: actorId },
     create: { setting_key: key, setting_value: value, updated_by: actorId, description: SETTINGS[key]?.description },
   });
 }
 
-module.exports = { SETTINGS, get, list, set };
+module.exports = { SETTINGS, canSet, get, list, set };

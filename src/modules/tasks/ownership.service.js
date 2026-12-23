@@ -10,6 +10,7 @@ const audit = require('../../services/audit.service');
 const settings = require('../../services/settings.service');
 const notifications = require('../../services/notifications/notification.service');
 const { withActor } = require('../../utils/db');
+const { hasPermission, PERMISSIONS } = require('../../config/permissions');
 const { canEditTask } = require('../../utils/scope');
 const { label } = require('../../utils/enums');
 const lifecycle = require('./lifecycle');
@@ -20,7 +21,7 @@ const { CLOSED } = lifecycle;
 /**
  * Hands the task to another team. History, creator and dependencies stay with it. The previous
  * owner's assignment ends (or continues as contributor), and the task waits unassigned for the
- * receiving team unless assigned_to names one of its members.
+ * receiving team unless assigned_to names one of its members, which needs task:assign.
  */
 async function transfer(user, id, { team_id: teamId, reason, assigned_to: assignTo, keep_previous_owner: keep }, ctx) {
   await tasks.getVisibleTask(user, id);
@@ -33,6 +34,9 @@ async function transfer(user, id, { team_id: teamId, reason, assigned_to: assign
     await tasks.lockTask(tx, id);
     const task = await tasks.getVisibleTask(user, id, tx);
     if (!canEditTask(user, task)) throw ApiError.forbidden('You cannot transfer this task');
+    if (assignTo && assignTo !== user.id && !hasPermission(user.role, PERMISSIONS.TASK_ASSIGN)) {
+      throw new ApiError(403, 'ASSIGNEE_OUT_OF_SCOPE', 'You can transfer this task only to the receiving team, not to a person. Leave the assignee empty; their Team Lead decides who takes it.');
+    }
     if (CLOSED.includes(task.status)) throw ApiError.conflict('Closed tasks cannot be transferred; reopen the task first');
     if (task.team_id === teamId) throw ApiError.conflict(`The task already belongs to ${toTeam.team_name}`);
 

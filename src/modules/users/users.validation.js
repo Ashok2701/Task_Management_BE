@@ -27,6 +27,7 @@ module.exports = {
       team_id: id.optional().nullable(),
       reporting_manager_id: id.optional().nullable(),
       role_ids: z.array(id).max(20).optional(),
+      primary_role_id: id.optional(), // default: the highest of role_ids
       password: password.optional(),
     }),
   },
@@ -44,7 +45,7 @@ module.exports = {
       })
       .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
   },
-  setRoles: { params: idParam, body: z.object({ role_ids: z.array(id).max(20) }) },
+  setRoles: { params: idParam, body: z.object({ role_ids: z.array(id).max(20), primary_role_id: id.optional(), remove_role_ids: z.array(id).max(20).optional() }) },
   setScrumTeams: { params: idParam, body: z.object({ team_ids: z.array(id).max(200) }) },
   setPassword: { params: idParam, body: z.object({ newPassword: password }) },
   apiRole,

@@ -42,8 +42,8 @@ describe('Transfer', () => {
   test('assigned_to must belong to the receiving team; the previous owner can stay as contributor', async () => {
     const t = await mk(u.john, { task_title: 'Shared work', assigned_to: u.john.id });
     const url = `/api/v1/tasks/${t.task_id}/transfer`;
-    expect((await as(u.john).post(url, { team_id: teams.x3.team_id, reason: 'Wrong person', assigned_to: u.outsider.id })).status).toBe(400);
-    const r = await as(u.john).post(url, { team_id: teams.x3.team_id, reason: 'Paul leads', assigned_to: u.paul.id, keep_previous_owner: true });
+    expect((await as(u.management).post(url, { team_id: teams.x3.team_id, reason: 'Wrong person', assigned_to: u.outsider.id })).status).toBe(400);
+    const r = await as(u.management).post(url, { team_id: teams.x3.team_id, reason: 'Paul leads', assigned_to: u.paul.id, keep_previous_owner: true });
     expect(r.body.data).toMatchObject({ assigned_to: u.paul.id, status: 'Assigned' });
     const roles = Object.fromEntries(r.body.data.participants.employees.map((p) => [p.employee_name, p.roles]));
     expect(roles.Paul).toContain('owner');
@@ -117,7 +117,7 @@ describe('Comments, mentions and timeline', () => {
     await as(u.paul).post(`/api/v1/dependencies/${d.dependency_id}/status`, { status: 'Completed' });
     await as(u.john).post(`${base}/comments`, { comment_text: 'Nearly there' });
     await as(u.john).with('post', `/api/v1/attachments/task/${t.task_id}`, (r) => r.attach('files', Buffer.from('hello'), { filename: 'note.txt', contentType: 'text/plain' }));
-    await as(u.john).post(`${base}/transfer`, { team_id: teams.x3.team_id, reason: 'X3 finishes', assigned_to: u.paul.id });
+    await as(u.fsLead).post(`${base}/transfer`, { team_id: teams.x3.team_id, reason: 'X3 finishes', assigned_to: u.paul.id });
     await move(u.paul, t.task_id, 'Ready_for_Testing');
     await move(u.john, t.task_id, 'Completed');
     await move(u.john, t.task_id, 'Reopened', { note: 'Bug found' });

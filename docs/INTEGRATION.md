@@ -9,17 +9,20 @@ Backend contract for the Lovable frontend. Base URL `/api/v1`, JSON, `Authorizat
 | `API-EXAMPLES.md` | Real requests and responses for all new and changed endpoints |
 | `LOVABLE-INSTRUCTIONS.md` | Instructions to paste into Lovable, in five steps |
 | `GAP-ANALYSIS.md` | What existed, what was missing, what changed |
+| `PHASE1-CORRECTIONS-REPORT.md` | Corrections of 23 December: what changed, deployment, rollback |
 | `TEST-RESULTS.md` | Automated test results |
-| `../db/008_work_management.sql`, `../db/reset_to_base_data.sql`, `../db/diagnose_master_data.sql` | Database scripts |
+| `../db/010_roles_calendar_corrections.sql`, `../db/008_work_management.sql`, `../db/reset_to_base_data.sql`, `../db/diagnose_master_data.sql` | Database scripts |
 
 ## 1. Going live, in this order
+
+**Already running a version of 23 December?** Follow `PHASE1-CORRECTIONS-REPORT.md`, section "Deployment"; the steps below are for a first installation.
 
 Choose one: a clean start (§1a), or keeping the current data (§1b).
 
 ### 1a. Clean start: erase everything, keep only the basic data
 
 1. **Back up the database**, for example `pg_dump "<connection>" -Fc -n tema_nexus -f before_reset.dump`. This is the only way back.
-2. Run `db/007_task_planning.sql`, `db/008_work_management.sql` and `db/009_roles_and_teams.sql` if `npm run db:check` says they are missing.
+2. Run `db/007_task_planning.sql`, `db/008_work_management.sql`, `db/009_roles_and_teams.sql` and `db/010_roles_calendar_corrections.sql` if `npm run db:check` says they are missing.
 3. Create your own Super Admin login: `npm run admin:create -- --email you@tema-systems.com --name "Your Name"`.
 4. Stop the API and the job worker.
 5. Run `db/reset_to_base_data.sql` unchanged. It lists what would be erased and changes nothing.
@@ -37,11 +40,11 @@ The reset refuses to run a second time, so it cannot erase live data by accident
 2. `npm run db:check` (read-only) shows which scripts were already run.
 3. `db/006_fix_dashboard_data.sql`. Puts every team in the **ERP** department and makes ERP the default for new teams (§9). It needs the `postgres` (superuser) login. If an earlier version of this file was already run, run the new one as well.
 4. `db/007_task_planning.sql`, if it has not been run.
-5. `db/008_work_management.sql`, then `db/009_roles_and_teams.sql` (roles and teams, see §4). Both can be run again, and the current API keeps working after them.
+5. `db/008_work_management.sql`, then `db/009_roles_and_teams.sql` (roles and teams, see §4) and `db/010_roles_calendar_corrections.sql` (required by the new code). All can be run again, and the current API keeps working after them.
 6. Add `APP_TIMEZONE=Asia/Kolkata` to `.env`. Without it "today" is the UTC day, which is wrong between midnight and 05:30 in India.
 7. Deploy the code (`npm ci`, which also runs `prisma generate`), restart, check `GET /health`.
 8. Give Scrum Masters their role (`PUT /employees/{id}/roles`) and their teams (`PUT /employees/{id}/scrum-teams`).
-9. Optional: switch on scheduled reminders with `PUT /settings/reminders.dailyUpdate` and `PUT /settings/reminders.escalation`. They are off until you do.
+9. Optional: switch on scheduled reminders with `PUT /settings/reminders.dailyUpdate`, `reminders.escalation` and `reminders.overdue`. They are off until you do.
 
 To go back, redeploy the old code. The new tables and columns can stay; the old code ignores them.
 
@@ -88,7 +91,17 @@ To go back, redeploy the old code. The new tables and columns can stay; the old 
 | `GET /tasks` | New `view` values `team_open`, `team_unassigned`, `claimable`, `incoming_dependencies`; filters `created_from/to`, `completed_from/to`, `reviewer_id`; `sort=closed_at`; `include_permissions=true`. Rows have `completed_at` |
 | `GET /tasks/{id}` | `reviewer`, `participants`, more `permissions` including `allowed_transitions` |
 | `POST /tasks` and converting a call, action item or intake message | **Limited to your own scope.** An Employee or Scrum Master creates tasks only for themselves, or unassigned, in their own team. A Team Lead can also use the teams they lead and assign to people of their teams. Management and above are not limited. Otherwise `403 TEAM_OUT_OF_SCOPE` (`details.allowed_team_ids`) or `403 ASSIGNEE_OUT_OF_SCOPE`. Work for another team: raise a dependency or transfer the task |
-| `POST /tasks/{id}/assign` | A creator without `task:assign` (Employee, Scrum Master) can make only themselves the owner, and add contributors only from their own team. Otherwise `403 ASSIGNEE_OUT_OF_SCOPE`. Team Leads and above assign as before; transfers and dependencies are unchanged |
+| `POST /tasks/{id}/assign` | A creator without `task:assign` (Employee, Scrum Master) can make only themselves the owner, and add contributors only from their own team. Otherwise `403 ASSIGNEE_OUT_OF_SCOPE`. Team Leads and above assign as before |
+| `POST /tasks/{id}/transfer` | Naming somebody else in `assigned_to` needs `task:assign`; otherwise `403 ASSIGNEE_OUT_OF_SCOPE` and nothing changes. Without `assigned_to` the task goes to the receiving team's queue, for everyone who may transfer |
+| `GET /tasks/{id}` `permissions` | `can_assign_others`, `can_transfer_to_employee` |
+| `PUT /employees/{id}/roles` | **Keeps secondary roles.** `role_ids` are added and the primary role is replaced; other roles go only when named in `remove_role_ids`. Optional `primary_role_id`. Response has `kept_roles` |
+| Employees, `GET /auth/me` | `roles[].is_primary`, `roles[].api_role`, `primary_role_id`; `/auth/me` and `/me/modules` also `scrum_team_ids` next to `managed_team_ids` |
+| `GET /submissions/missing` | Only people who should have submitted; empty on days off and holidays. Lists `on_leave` and `exempt`; `status` per person |
+| `GET /submissions/status`, `/day`, `/reports/submission-compliance`, `/reports/submissions` | Status `Exempt`; `exempt`, `expected_days`, `days_missing`, `days_on_leave`, `days_exempt` |
+| `POST /calendar` | `entry_type: "Exemption"` with `employee_id` |
+| `GET /dashboards/team` | `open_tasks` and `pending_verification_tasks` per team with `drilldown`, totals in `summary`, `daily_submissions_today`. The task counts are also in `/dashboards/management` and `/dashboards/department` |
+| `GET /tasks` | `bucket=pending_verification` (Ready for Testing or Testing) |
+| `GET` / `PUT /settings` | Open to Administrators for weekly days off and, when named, automatic reminders (§4). New keys `reminders.overdue`, `reminders.administrators` |
 | `POST /auth/login`, `/auth/refresh` | Counted separately. Only failed sign-ins count towards the sign-in limit. `429` has a `Retry-After` header |
 | `GET /auth/me`, `GET /me/modules` | `task_create_team_ids`: teams the person may create tasks for, `null` means every team |
 | `POST /tasks`, `PATCH /tasks/{id}` | `reviewer_id`. A `PATCH` that changes `team_id` is recorded as a transfer (`transfer_reason`) |
@@ -152,6 +165,12 @@ Teams: X3, Full Stack, Mobile, QA and Functional.
 | `audit:read` | – | – | – | – | – | – | ✓ |
 | `intake:review` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `settings:manage` | – | – | – | – | – | – | ✓ |
+| `settings:working_days` | – | – | – | – | – | ✓ | ✓ |
+| `settings:reminders` | – | – | – | – | – | if named | ✓ |
+
+"If named": a Super Admin lists the employee ids of these Administrators with `PUT /settings/reminders.administrators` and `{ "value": ["<employee_id>"] }`. The entry stops counting when the person is no longer an Administrator. `GET /auth/me` then shows `settings:reminders` in their `permissions`.
+
+**Several roles.** An employee can hold several roles, for example Team Lead of one team and Scrum Master of another. The rights and teams of all roles add up. `role` is the highest one; `managed_team_ids` are the teams they lead, `scrum_team_ids` those they follow as Scrum Master. The primary role is only a label.
 
 A permission says whether a role may do something at all. **Which records** it applies to is decided per record:
 
@@ -159,13 +178,13 @@ A permission says whether a role may do something at all. **Which records** it a
 |---|---|---|
 | Employee | Own tasks, own team's tasks, tasks they contribute to, review or have a dependency on | Tasks they created or own; their own work logs and comments |
 | Scrum Master | As Employee, plus the teams given to them | As Employee. Nothing extra on the given teams except reminders and escalation |
-| Team Lead | Plus the teams they lead and tasks with a dependency on those teams | Plus those tasks, their members' work logs and leave |
+| Team Lead | Plus the teams they lead and tasks with a dependency on those teams | Plus those tasks, their members' work logs, leave and exemptions |
 | Department Head | Plus every team of the department | Plus those teams |
 | Management, Admin, Super Admin | Everything | Everything their permissions allow |
 
 - A record outside your view returns **404**; an action you may not do on a visible record returns **403**.
-- A Scrum Master cannot create or edit employees, reset passwords, change roles, assign, transfer, edit or delete other people's tasks, correct other people's hours, or record leave. This is tested.
-- No Management or Admin permission was removed. Granting Administrator or SuperAdmin, settings and the audit trail stay with the Super Admin.
+- A Scrum Master cannot create or edit employees, reset passwords, change roles, assign, transfer, edit or delete other people's tasks, correct other people's hours, or record leave or exemptions. This is tested. They can transfer a task they own or created, but only to a team.
+- No Management or Admin permission was removed. Granting Administrator or SuperAdmin, the audit trail and all settings except the weekly days off stay with the Super Admin.
 - **For single tasks do not work out rights from the role. Use `permissions` on the task.**
 
 ## 5. Work logs and daily submissions: one workflow
@@ -202,7 +221,9 @@ Day status (`GET /submissions/status`, `/submissions/day`):
 | InProgress | Work is logged, the day is not submitted |
 | Pending | Today, nothing yet |
 | Missing | A past working day with nothing |
-| OnLeave, Holiday, NonWorkingDay | Nothing expected |
+| OnLeave, Exempt, Holiday, NonWorkingDay | Nothing expected |
+
+The missing list, the dashboards, the reports and the reminders all use this one calculation. Something submitted on such a day still counts as submitted. The weekly days off are one setting for all dates, so changing it also changes how past days are judged.
 
 ## 6. Task lifecycle
 
@@ -250,7 +271,8 @@ The same rules are available as data at `GET /meta/task-lifecycle`.
 
 - `related_entity_type` / `related_entity_id` on a notification say what to open.
 - The same reminder reaches a person **once per day**, whoever sends it. `POST /reminders` returns who was reminded and why others were skipped; `dry_run: true` previews.
-- People on leave, holidays and weekly days off (setting `calendar.weeklyOffDays`, default Saturday and Sunday) are respected. The database had no leave data, so leave must be entered under `/calendar` to have an effect.
+- People on leave, exempt people, holidays and weekly days off (setting `calendar.weeklyOffDays`, default Saturday and Sunday) are respected.
+- Scheduled reminders are off: `reminders.dailyUpdate`, `reminders.escalation` and `reminders.overdue`. A message about a manual step, such as an assignment, is always sent. The database had no leave data, so leave must be entered under `/calendar` to have an effect.
 - In-app only for now: email needs SMTP settings, and WhatsApp needs phone numbers, which `employees` does not have.
 
 ## 8. Module configuration: what was decided
@@ -288,5 +310,5 @@ All teams belong to one department, **ERP** (confirmed 23 December 2026).
 
 - `GET /tasks/{id}/history` stays for existing screens; new screens should use `/timeline`.
 - "Late" means submitted after midnight of the day (business time zone). There is no separate cut-off time.
-- Leave is recorded by the Team Lead. There is no leave request or approval process.
+- Leave and exemptions are recorded by the Team Lead, Management or an Administrator. There is no leave request or approval process.
 - Dashboard counts such as overdue use the database server's date.

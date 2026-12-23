@@ -12,6 +12,8 @@ const { hasPermission, PERMISSIONS: P } = require('../../config/permissions');
 const { employeeMini } = require('../../utils/sanitize');
 const tasks = require('../tasks/tasks.service');
 const { businessDate, asDate } = require('../../utils/dates');
+const compliance = require('../submissions/compliance.service');
+const { VERIFYING } = require('../tasks/lifecycle');
 const { reportableTeams, uuidList } = require('./reports.scope');
 
 const { CLOSED, OPEN_DEP, OPEN_ISSUE, startOfToday } = tasks;
@@ -45,6 +47,7 @@ const BUCKET_OF = {
   overdue_tasks: 'overdue',
   new_tasks: 'new',
   on_hold_tasks: 'on_hold',
+  pending_verification_tasks: 'pending_verification',
 };
 /** { total_tasks: '/tasks?team_id=…&bucket=all', … } for each count present in the row. */
 function drilldown(row, filters) {
@@ -62,6 +65,20 @@ const withDrill = (rows, filtersOf) =>
     const filters = filtersOf(r);
     return { ...r, task_filter: filters, drilldown: drilldown(r, filters) };
   });
+
+/** Adds the open and pending-verification counts to rows of vw_team_task_summary. */
+async function withOpenCounts(teams) {
+  if (!teams.length) return teams;
+  const counts = await prisma.tasks.groupBy({
+    by: ['team_id', 'status'],
+    where: { deleted_at: null, status: { notIn: CLOSED }, team_id: { in: teams.map((t) => t.team_id) } },
+    _count: { _all: true },
+  });
+  const sum = (id, only) => counts.filter((c) => c.team_id === id && (!only || only.includes(c.status))).reduce((n, c) => n + c._count._all, 0);
+  return teams.map((t) => ({ ...t, open_tasks: sum(t.team_id), pending_verification_tasks: sum(t.team_id, VERIFYING) }));
+}
+const TEAM_COUNTS = ['total_tasks', 'open_tasks', 'completed_tasks', 'in_progress_tasks', 'pending_verification_tasks', 'blocked_tasks', 'overdue_tasks'];
+const sumCounts = (rows) => Object.fromEntries(TEAM_COUNTS.map((k) => [k, rows.reduce((n, r) => n + Number(r[k] || 0), 0)]));
 
 // ───────────────────────── dashboards ─────────────────────────
 
@@ -87,6 +104,7 @@ async function myDashboard(user) {
       prisma.daily_submissions.count({ where: { employee_id: user.id, submission_date: asDate(businessDate()) } }),
       prisma.meeting_action_items.count({ where: { assigned_to: user.id, completed_at: null } }),
     ]);
+  const [statusToday] = await compliance.dailyStatus({ from: businessDate(), to: businessDate(), employeeIds: [user.id] });
   return {
     tasks: {
       by_status: toMap(byStatus, 'status'),
@@ -101,13 +119,14 @@ async function myDashboard(user) {
     open_action_items: actionItems,
     unread_notifications: unread,
     daily_submission_done_today: submittedToday > 0,
+    daily_submission_status_today: statusToday?.status || null,
   };
 }
 
 async function teamDashboard(user, { team_id: teamId }) {
   const teams = reportableTeams(user, teamId);
   const teamWhere = teams ? Prisma.sql`WHERE team_id IN (${uuidList(teams)})` : Prisma.empty;
-  const summary = await prisma.$queryRaw`SELECT * FROM tema_nexus.vw_team_task_summary ${teamWhere} ORDER BY team_name`;
+  const summary = await withOpenCounts(await prisma.$queryRaw`SELECT * FROM tema_nexus.vw_team_task_summary ${teamWhere} ORDER BY team_name`);
 
   const memberWhere = { deleted_at: null, account_status: 'Active', ...(teams ? { team_id: { in: teams } } : {}) };
   const members = await prisma.employees.findMany({ where: memberWhere, select: { employee_id: true } });
@@ -117,7 +136,7 @@ async function teamDashboard(user, { team_id: teamId }) {
     : [];
 
   const depTeam = teams ? { dependency_team_id: { in: teams } } : {};
-  const [depsReceived, depsAwaitingAllocation, depsOverdue, missingToday] = await prisma.$transaction([
+  const [depsReceived, depsAwaitingAllocation, depsOverdue] = await prisma.$transaction([
     prisma.task_dependencies.groupBy({
       by: ['status'],
       where: { ...depTeam, status: { in: OPEN_DEP }, main_task: { deleted_at: null } },
@@ -126,15 +145,13 @@ async function teamDashboard(user, { team_id: teamId }) {
     }),
     prisma.task_dependencies.count({ where: { ...depTeam, allocated_employee_id: null, status: { in: OPEN_DEP } } }),
     prisma.task_dependencies.count({ where: { ...depTeam, status: { in: OPEN_DEP }, due_date: { lt: startOfToday() } } }),
-    prisma.employees.findMany({
-      where: { ...memberWhere, daily_submissions: { none: { submission_date: asDate(businessDate()) } } },
-      select: employeeMini,
-      orderBy: { employee_name: 'asc' },
-    }),
   ]);
+  const { missing_ids: missingIds, ...submissionsToday } = await compliance.dayCounts(businessDate(), memberIds);
+  const missingToday = await prisma.employees.findMany({ where: { employee_id: { in: missingIds } }, select: employeeMini, orderBy: { employee_name: 'asc' } });
   const effort = await workloadRows(memberIds);
   const effortBy = new Map(effort.map((w) => [w.employee_id, w]));
   return {
+    summary: sumCounts(summary),
     teams: withDrill(summary, (r) => ({ team_id: r.team_id })),
     employees: withDrill(
       employees.map((e) => {
@@ -149,6 +166,7 @@ async function teamDashboard(user, { team_id: teamId }) {
       overdue: depsOverdue,
     },
     missing_daily_submission_today: missingToday,
+    daily_submissions_today: submissionsToday,
   };
 }
 
@@ -166,9 +184,17 @@ async function managementDashboard() {
       FROM tema_nexus.vw_cross_team_dependencies
      WHERE status NOT IN ('Completed', 'Cancelled')
      GROUP BY dependency_team ORDER BY open DESC`;
+  const [verifying, open, people] = await Promise.all([
+    prisma.tasks.count({ where: { deleted_at: null, status: { in: VERIFYING } } }),
+    prisma.tasks.count({ where: { deleted_at: null, status: { notIn: CLOSED } } }),
+    prisma.employees.findMany({ where: { deleted_at: null, account_status: 'Active' }, select: { employee_id: true } }),
+  ]);
+  const { missing_ids: _ids, ...submissionsToday } = await compliance.dayCounts(businessDate(), people.map((e) => e.employee_id));
+  const totals = { ...summary, open_tasks: open, pending_verification_tasks: verifying };
   return {
-    summary: { ...summary, task_filter: {}, drilldown: drilldown(summary, {}) },
-    teams: withDrill(teams, (r) => ({ team_id: r.team_id })),
+    summary: { ...totals, task_filter: {}, drilldown: drilldown(totals, {}) },
+    daily_submissions_today: submissionsToday,
+    teams: withDrill(await withOpenCounts(teams), (r) => ({ team_id: r.team_id })),
     clients_with_open_work: withDrill(clients, (r) => ({ client_id: r.client_id })),
     active_projects: withDrill(projects, (r) => ({ project_id: r.project_id })),
     open_dependencies_by_team: crossTeam,
@@ -259,7 +285,16 @@ async function submissionReport(user, q) {
     LEFT JOIN tema_nexus.daily_submissions s ON s.employee_id = e.employee_id AND s.submission_date BETWEEN ${from}::date AND ${to}::date
     WHERE e.account_status = 'Active' AND e.deleted_at IS NULL ${teamCond}
     GROUP BY e.employee_id, e.employee_name, tm.team_name ORDER BY tm.team_name NULLS LAST, e.employee_name`;
-  return { from: q.from, to: q.to, rows };
+  // working days with a submission due, by the same rules as /submissions/status
+  const due = new Map(compliance.summarise(await compliance.dailyStatus({ from: q.from, to: q.to, employeeIds: rows.map((r) => r.employee_id) })).map((e) => [e.employee_id, e]));
+  return {
+    from: q.from,
+    to: q.to,
+    rows: rows.map((r) => {
+      const e = due.get(r.employee_id);
+      return { ...r, expected_days: e?.expected_days ?? 0, days_missing: e?.missing ?? 0, days_on_leave: e?.on_leave ?? 0, days_exempt: e?.exempt ?? 0 };
+    }),
+  };
 }
 
 /** Daily work updates (vw_daily_work_updates), scoped to the user's teams. */
@@ -404,18 +439,18 @@ async function departmentDashboard(user, { department_id: deptId }) {
     orderBy: { department_name: 'asc' },
   });
   if (deptId && !depts.length) throw ApiError.notFound('Department');
-  const rows = await prisma.$queryRaw`
+  const summaries = await prisma.$queryRaw`
     SELECT tm.department_id, s.* FROM tema_nexus.vw_team_task_summary s
       JOIN tema_nexus.teams tm ON tm.team_id = s.team_id
      WHERE tm.is_active ORDER BY s.team_name`;
-  const COUNTS = ['total_tasks', 'completed_tasks', 'in_progress_tasks', 'blocked_tasks', 'overdue_tasks'];
+  const rows = await withOpenCounts(summaries);
   const toTeam = ({ department_id: _d, ...r }) => {
     const c = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'bigint' ? Number(v) : v]));
     return { ...c, task_filter: { team_id: r.team_id }, drilldown: drilldown(c, { team_id: r.team_id }) };
   };
   const departments = depts.map((d) => {
     const teams = rows.filter((r) => r.department_id === d.department_id).map(toTeam);
-    const totals = Object.fromEntries(COUNTS.map((k) => [k, teams.reduce((sum, t) => sum + Number(t[k] || 0), 0)]));
+    const totals = sumCounts(teams);
     const filter = { department_id: d.department_id };
     return { ...d, totals, task_filter: filter, drilldown: drilldown(totals, filter), teams };
   });

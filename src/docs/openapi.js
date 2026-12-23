@@ -94,7 +94,7 @@ const R = [
   ['get', '/employees/{id}', 'Directory', 'Get employee', { v: V.users.byId }],
   ['patch', '/employees/{id}', 'Directory', 'Update employee', { v: V.users.update, perm: 'Admin: any field. Others: own employee_name only.' }],
   ['delete', '/employees/{id}', 'Directory', 'Soft-delete employee (sets deleted_at, revokes sessions)', { v: V.users.byId, perm: 'user:deactivate (Admin)', ok: 204 }],
-  ['put', '/employees/{id}/roles', 'Directory', 'Replace employee roles (tema_nexus.roles ids)', { v: V.users.setRoles, perm: 'user:change_role (Admin, audited)' }],
+  ['put', '/employees/{id}/roles', 'Directory', 'Change the roles of an employee (tema_nexus.roles ids)', { v: V.users.setRoles, perm: 'user:change_role (Management, Admin; audited). Granting SuperAdmin or Administrator: Super Admin', desc: 'role_ids are added; the primary role is replaced when it is not among them. Every other role the employee holds is kept and returned in kept_roles. To take a secondary role away name it in remove_role_ids. primary_role_id chooses the primary role; it is a label, access follows all roles together.' }],
   ['get', '/employees/{id}/scrum-teams', 'Directory', 'Teams a Scrum Master may view', { v: V.users.byId, perm: 'user:change_role (Management, Admin)' }],
   ['put', '/employees/{id}/scrum-teams', 'Directory', 'Replace the teams a Scrum Master may view', { v: V.users.setScrumTeams, perm: 'user:change_role (Management, Admin); never your own', desc: 'Only has effect while the employee holds the Scrum Master role.' }],
   ['post', '/employees/{id}/password', 'Directory', 'Set / reset an employee login password', { v: V.users.setPassword, perm: 'user:update (Admin)', ok: 204 }],
@@ -140,7 +140,7 @@ const R = [
   ['patch', '/tasks/{id}/comments/{commentId}', 'Collaboration', 'Edit your own comment', { v: V.talk.update, perm: 'Author' }],
   ['delete', '/tasks/{id}/comments/{commentId}', 'Collaboration', 'Delete a comment (its place in the thread stays)', { v: V.talk.byId, ok: 204, perm: 'Author, Management, Admin' }],
   ['get', '/tasks/{id}/mentionable', 'Collaboration', 'Employees to offer after typing @', { v: V.talk.mentionable }],
-  ['post', '/tasks/{id}/transfer', 'Collaboration', 'Transfer the task to another team', { v: V.tasks.transfer, perm: 'Task owner, creator, Team Lead of the task team, Management, Admin', desc: 'task_id, task_number, creator and history stay. Without assigned_to the task waits unassigned for the receiving Team Lead, who is notified. keep_previous_owner=true keeps the old owner as contributor. If you can no longer see the task afterwards the answer has still_visible=false.' }],
+  ['post', '/tasks/{id}/transfer', 'Collaboration', 'Transfer the task to another team', { v: V.tasks.transfer, perm: 'Task owner, creator, Team Lead of the task team, Management, Admin', desc: 'task_id, task_number, creator and history stay. Without assigned_to the task waits unassigned in the queue of the receiving team, and its Team Lead is notified. Naming somebody else in assigned_to needs task:assign (permissions.can_transfer_to_employee on the task); otherwise 403 ASSIGNEE_OUT_OF_SCOPE and nothing is changed. keep_previous_owner=true keeps the old owner as contributor. If you can no longer see the task afterwards the answer has still_visible=false.' }],
   ['get', '/tasks/{id}/transfers', 'Collaboration', 'Transfer history', { v: V.tasks.byId }],
   ['post', '/tasks/{id}/claim', 'Queues', 'Take an unassigned task of your own team', { v: V.tasks.byId, desc: '409 ALREADY_CLAIMED when someone else was faster. Switched off with setting task.claimEnabled.' }],
   ['post', '/tasks/{id}/escalate', 'Reminders', 'Escalate to the Team Lead, the assignee\'s manager and the project manager', { v: V.reminders.escalate, perm: 'permissions.can_escalate on the task', desc: 'Once per person, task and day (409 ALREADY_ESCALATED).' }],
@@ -180,17 +180,17 @@ const R = [
   // Daily submissions
   ['post', '/submissions', 'Daily submissions', 'Submit (or replace) the daily work submission', { v: V.subs.upsert, ok: 201, desc: 'One per employee per day; sending the day again edits it. task_updates holds the work entries of the day and is saved to the same table as POST /tasks/{id}/updates, so hours count once. By default the list replaces the entries of this submission: changed lines are corrected, missing lines are voided, and work logged from the task page is recognised and never removed. task_updates_mode=append only adds. Without task_updates, or with an empty list, only the summary changes; to remove all entries send [] with task_updates_mode=replace.' }],
   ['get', '/submissions', 'Daily submissions', 'List submissions (own; Team Leads: their teams)', { v: V.subs.list }],
-  ['get', '/submissions/missing', 'Daily submissions', 'Employees without a submission for a date', { v: V.subs.missing, perm: 'submission:review (Scrum Master, Team Lead and above)', desc: 'People on approved leave are listed under on_leave.' }],
+  ['get', '/submissions/missing', 'Daily submissions', 'Employees without a submission for a date', { v: V.subs.missing, perm: 'submission:review (Scrum Master, Team Lead and above)', desc: 'Only people who should have submitted: the list is empty on weekly days off and holidays (is_working_day=false). People on leave are listed under on_leave, exempt people under exempt.' }],
   ['get', '/submissions/{id}', 'Daily submissions', 'Get submission with the work entries of the day', { v: V.subs.byId }],
   ['get', '/submissions/day', 'Daily submissions', 'One day: submission (or null), work entries, total hours and status', { v: V.subs.day, desc: 'Defaults to today and yourself.' }],
-  ['get', '/submissions/status', 'Daily submissions', 'Status per employee and day', { v: V.subs.status, desc: 'Submitted, Late, InProgress (work logged, day not submitted), Pending (today), Missing, OnLeave, Holiday, NonWorkingDay. meta.counts has the totals. At most 92 days.' }],
+  ['get', '/submissions/status', 'Daily submissions', 'Status per employee and day', { v: V.subs.status, desc: 'Submitted, Late, InProgress (work logged, day not submitted), Pending (today), Missing, OnLeave, Exempt, Holiday, NonWorkingDay. meta.counts has the totals. At most 92 days.' }],
 
   // Reminders & calendar
-  ['post', '/reminders', 'Reminders', 'Remind one person, a team or all your teams', { v: V.reminders.send, perm: 'reminder:send (Scrum Master, Team Lead, Department Head, Management, Admin), own teams only', desc: 'The same reminder reaches a person once a day, whoever sends it. skipped gives a reason per person: ALREADY_SUBMITTED, ON_LEAVE, NON_WORKING_DAY, ALREADY_REMINDED, OUT_OF_SCOPE, INACTIVE, NOT_EXPECTED. dry_run=true previews without sending.' }],
+  ['post', '/reminders', 'Reminders', 'Remind one person, a team or all your teams', { v: V.reminders.send, perm: 'reminder:send (Scrum Master, Team Lead, Department Head, Management, Admin), own teams only', desc: 'The same reminder reaches a person once a day, whoever sends it. skipped gives a reason per person: ALREADY_SUBMITTED, ON_LEAVE, EXEMPT, NON_WORKING_DAY, ALREADY_REMINDED, OUT_OF_SCOPE, INACTIVE, NOT_EXPECTED. dry_run=true previews without sending.' }],
   ['get', '/reminders', 'Reminders', 'Reminders sent', { v: V.reminders.list, perm: 'reminder:send' }],
-  ['get', '/calendar', 'Calendar', 'Holidays, and leave of the people you can see', { v: V.calendar.list }],
-  ['post', '/calendar', 'Calendar', 'Add a holiday or approved leave', { v: V.calendar.create, ok: 201, perm: 'Leave: Team Lead of the employee, Management, Admin. Holidays: Management, Admin' }],
-  ['delete', '/calendar/{id}', 'Calendar', 'Remove a holiday or leave', { v: V.calendar.byId, ok: 204, perm: 'As for adding' }],
+  ['get', '/calendar', 'Calendar', 'Holidays, and leave and exemptions of the people you can see', { v: V.calendar.list }],
+  ['post', '/calendar', 'Calendar', 'Add a holiday, approved leave or a reminder exemption', { v: V.calendar.create, ok: 201, desc: 'entry_type Exemption: no daily submission is expected from employee_id on these days, and no reminder is sent.', perm: 'Leave and exemptions: Team Lead of the employee, Management, Admin. Holidays: Management, Admin' }],
+  ['delete', '/calendar/{id}', 'Calendar', 'Remove a holiday, leave or exemption', { v: V.calendar.byId, ok: 204, perm: 'As for adding' }],
 
   // Meetings & calls
   ['get', '/meetings', 'Meetings', 'List meetings', { v: V.meetings.list }],
@@ -227,8 +227,8 @@ const R = [
   ['delete', '/attachments/{id}', 'Attachments', 'Delete attachment', { v: V.attachments.byId, ok: 204 }],
 
   // Dashboards & reports
-  ['get', '/dashboards/me', 'Reports', 'My dashboard', {}],
-  ['get', '/dashboards/team', 'Reports', 'Team dashboard (views + dependencies + missing submissions)', { v: V.reports.team, perm: 'report:team (own teams) / report:org' }],
+  ['get', '/dashboards/me', 'Reports', 'My dashboard', { desc: 'daily_submission_status_today tells why a missing submission is not expected (OnLeave, Exempt, Holiday, NonWorkingDay).' }],
+  ['get', '/dashboards/team', 'Reports', 'Team dashboard (views + dependencies + missing submissions)', { v: V.reports.team, perm: 'report:team (own teams) / report:org', desc: 'open_tasks and pending_verification_tasks (Ready for Testing or Testing) per team, with drilldown links to exactly these tasks, and added up in summary. daily_submissions_today and missing_daily_submission_today leave out days off, holidays, leave and exemptions.' }],
   ['get', '/dashboards/management', 'Reports', 'Management dashboard (vw_management_dashboard_summary and friends)', { perm: 'report:org (Management/Admin)' }],
   ['get', '/reports/tasks', 'Reports', 'Task report grouped by team/client/project/assignee/status/priority/category/source', { v: V.reports.taskReport }],
   ['get', '/reports/dependencies', 'Reports', 'Dependency report per receiving team', { v: V.reports.dependencyReport }],
@@ -242,7 +242,7 @@ const R = [
   ['get', '/reports/client-standup', 'Reports', 'Client-wise daily standup summary for one day', { v: V.reports.clientStandup }],
   ['get', '/reports/task-ageing', 'Reports', 'Age of open tasks, days in the current status and days since the last work', { v: V.reports.taskAgeing }],
   ['get', '/reports/blockers', 'Reports', 'Blocked tasks, open dependencies and open issues, oldest first', { v: V.reports.blockers }],
-  ['get', '/reports/submission-compliance', 'Reports', 'Expected, on-time, late and missing daily submissions per employee', { v: V.reports.submissionCompliance, desc: 'Weekly days off, holidays and leave are not expected.' }],
+  ['get', '/reports/submission-compliance', 'Reports', 'Expected, on-time, late and missing daily submissions per employee', { v: V.reports.submissionCompliance, desc: 'Weekly days off, holidays, leave and exemptions are not expected.' }],
   ['get', '/reports/effort', 'Reports', 'Estimated, actual and remaining hours per task, client, project, team or assignee', { v: V.reports.effort }],
   ['get', '/reports/data-quality', 'Reports', 'Missing or inconsistent master data', { v: V.reports.orgOnly, perm: 'report:org' }],
   ['get', '/reports/client-summary', 'Reports', 'Client task summary (vw_client_task_summary)', { v: V.reports.orgOnly, perm: 'report:org' }],
@@ -262,8 +262,8 @@ const R = [
 
   // Admin
   ['get', '/audit-logs', 'Admin', 'Audit log', { perm: 'audit:read (Super Admin)' }],
-  ['get', '/settings', 'Admin', 'Application settings', { perm: 'settings:manage (Super Admin)' }],
-  ['put', '/settings/{key}', 'Admin', 'Update a whitelisted setting', { v: settingKey, perm: 'settings:manage (Super Admin)' }],
+  ['get', '/settings', 'Admin', 'Application settings', { perm: 'settings:manage (Super Admin): all. settings:working_days (Admin): weekly days off and automatic reminders only', desc: 'writable tells whether the signed-in person may change the setting.' }],
+  ['put', '/settings/{key}', 'Admin', 'Update a whitelisted setting', { v: settingKey, perm: 'calendar.weeklyOffDays: Super Admin, Admin. reminders.dailyUpdate, reminders.escalation, reminders.overdue: Super Admin, and Admins named in reminders.administrators. Everything else: Super Admin', desc: 'Saved together with an audit entry holding the previous and the new value.' }],
 ];
 
 const EXAMPLES = {

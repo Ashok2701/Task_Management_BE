@@ -189,23 +189,26 @@ function reviewTeams(user, teamId) {
   return teamId ? [teamId] : teams;
 }
 
-/** Active employees with no submission for the date. People on approved leave are listed separately. */
+/**
+ * Active employees whose submission for the date is expected and not there. Nobody is expected on
+ * weekly days off and holidays; people on leave or exempt are listed separately.
+ */
 async function missing(user, q) {
   const date = q.date || businessDate();
   const teams = reviewTeams(user, q.team_id);
-  const rows = await prisma.employees.findMany({
-    where: {
-      account_status: 'Active',
-      deleted_at: null,
-      daily_submissions: { none: { submission_date: asDate(date) } },
-      ...(teams ? { team_id: { in: teams } } : {}),
-    },
+  const people = await prisma.employees.findMany({
+    where: { account_status: 'Active', deleted_at: null, ...(teams ? { team_id: { in: teams } } : {}) },
     select: { ...employeeMini, email: true, team: { select: { team_id: true, team_name: true } } },
     orderBy: { employee_name: 'asc' },
   });
-  const [leave, dayInfo] = await Promise.all([calendar.onLeave(date), calendar.dayInfo(date)]);
-  const employees = rows.filter((e) => !leave.has(e.employee_id));
-  return { date, ...dayInfo, count: employees.length, employees, on_leave: rows.filter((e) => leave.has(e.employee_id)) };
+  const [rows, dayInfo] = await Promise.all([
+    compliance.dailyStatus({ from: date, to: date, employeeIds: people.map((e) => e.employee_id) }),
+    calendar.dayInfo(date),
+  ]);
+  const status = new Map(rows.map((r) => [r.employee_id, r.status]));
+  const having = (...s) => people.filter((e) => s.includes(status.get(e.employee_id)));
+  const employees = having(...compliance.NOT_SUBMITTED).map((e) => ({ ...e, status: status.get(e.employee_id) }));
+  return { date, ...dayInfo, count: employees.length, employees, on_leave: having('OnLeave'), exempt: having('Exempt') };
 }
 
 /** One row per employee and day with its status. Employees see their own; reviewers their teams. */

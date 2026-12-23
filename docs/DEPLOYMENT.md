@@ -30,7 +30,8 @@ Then restart the API (`pm2 restart all`, or `docker compose ... up -d`) so it pi
 
 1. `db/001_app_auth.sql`: adds the login tables. Required.
 2. `db/002_roles_and_teams.sql`: adds the roles and teams. A database that already has roles needs `db/009_roles_and_teams.sql` too. Optional; additive.
-3. `npm run admin:create -- --email you@yourco.com --name "Your Name"`: first Super Admin login.
+3. `db/007_task_planning.sql`, `db/008_work_management.sql` and `db/010_roles_calendar_corrections.sql`: required, additive. `npm run db:check` shows which ones are missing.
+4. `npm run admin:create -- --email you@yourco.com --name "Your Name"`: first Super Admin login.
 
 The app never runs migrations and never changes existing tables.
 
@@ -142,7 +143,7 @@ npm ci --omit=dev
 pm2 restart all                # Docker: docker compose -f deploy/docker-compose.prod.yml up -d --build
 ```
 
-If a release adds a new `db/00X_*.sql` file, run it once on the database first.
+If a release adds a new `db/0XX_*.sql` file, run it once on the database **before** the new code starts.
 
 ## 7. Windows server with IIS and iisnode
 
@@ -169,7 +170,7 @@ This is how the API runs on `tmsemx3.tema-systems.com:8012`, from `D:\TMS\TASK_M
 
 - iisnode starts the API from `src` and passes a named pipe instead of a port. The API handles both: `.env` and a relative `UPLOAD_DIR` are looked up in the backend folder, and `PORT` in `.env` is not used.
 - iisnode starts Node with the first request. After a restart of the server or the pool, open `/health` once, so that the reminders run.
-- Reminders run inside the API (`JOBS_ENABLED=true`). Keep `nodeProcessCountPerApplication="1"` and **Maximum Worker Processes** `1`, or they are sent more than once.
+- Reminders run inside the API (`JOBS_ENABLED=true`), and only those switched on in the settings `reminders.dailyUpdate`, `reminders.escalation` and `reminders.overdue`. All are off by default. Keep `nodeProcessCountPerApplication="1"` and **Maximum Worker Processes** `1`, or they are sent more than once.
 - With `enableXFF="true"` the API knows the caller's address. Without it, everybody shares one login limit. `TRUST_PROXY` can stay `false`; only if another proxy stands in front of IIS, set it to `2`.
 - `<httpErrors existingResponse="PassThrough" />` lets the API's error messages through. Without it IIS answers with its own HTML page. To check, open `/api/v1/nope`: it must show JSON with `ROUTE_NOT_FOUND`.
 - If only `PUT` and `DELETE` calls fail with 405, WebDAV is taking them. Remove the WebDAV Publishing feature from IIS, or the WebDAVModule from this site.
@@ -177,6 +178,6 @@ This is how the API runs on `tmsemx3.tema-systems.com:8012`, from `D:\TMS\TASK_M
 
 **If it does not start:** read the newest file in `src\iisnode`, or set `devErrorsEnabled="true"` for a moment and open `/health`. "Invalid environment configuration" also names the `.env` file it looked for. Set it back to `false` afterwards, because the message is visible to everybody.
 
-**New version:** copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`. Run `npm ci --omit=dev` as above, run new `db\00X_*.sql` files, then recycle the application pool.
+**New version:** run new `db\0XX_*.sql` files on the database first. Stop the application pool, copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`, run `npm ci --omit=dev` as above (it also regenerates the Prisma client, which a changed `prisma\schema.prisma` needs), then start the pool and open `/health`.
 
 **Without iisnode:** run it with PM2 instead (`npm install -g pm2 pm2-windows-startup`, `pm2 start ecosystem.config.js --env production`, `pm2 save`, `pm2-startup install`) and let IIS forward to it with URL Rewrite and ARR.

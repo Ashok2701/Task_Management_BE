@@ -1,11 +1,13 @@
 # Automated test results
 
-Run on 23 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007` and `008`. The production database was not used.
+Run on 23 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007`, `008` and `010`. The production database was not used.
 
-**207 of 207 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 84 are new (`departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
+**223 of 223 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 100 are new (`phase1-corrections`, `departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
 
 Also checked:
 
+- `010` on a copy that already had `001` to `009`: it runs twice without error, `009` can be run again after it, and the Prisma schema matches the result exactly.
+- The version deployed before these corrections, on a database with `010`: all of its 207 tests pass, so the script can run before the new code.
 - Start under IIS, simulated on Linux: iisnode's own launcher script with Node 24, started from `src` on a socket instead of a port. The API started, answered `/health` and wrote its logs. Not tested on a real IIS server.
 - Roles and teams (`009`) on a copy in the state your reset left: both the old and the new API version give the two Super Admin logins full access afterwards, and loading employees and the sheet fills all five teams (Functional: 2 people, 32 tasks).
 - Clean start on a copy filled with your standup sheet (2,461 tasks, 41 employees): the backup restores, the preview changes nothing, and the reset leaves only the basic data, also when `007` and `008` run after it. Loading the sheet again gives the same 2,461 tasks, numbered from 1.
@@ -19,6 +21,26 @@ Also checked:
 Not tested here: the Lovable frontend (its own report covers the live server), a real IIS server including the new `httpErrors` line, your production data, and email or WhatsApp delivery.
 
 Repeat with `npm test` (needs a local PostgreSQL, see README §10).
+
+
+## phase1-corrections.test.js (new): 16/16
+
+- ✓ Task transfer › without task:assign nobody can be named, and a refused attempt changes nothing
+- ✓ Task transfer › the task goes to the queue of the receiving team, with history and audit
+- ✓ Task transfer › a Team Lead may still name a person of the receiving team
+- ✓ Expected daily submissions › nobody is missing on a weekly day off or a holiday
+- ✓ Expected daily submissions › leave and exemptions take out only that person, and are listed separately
+- ✓ Expected daily submissions › who may record an exemption, and what it needs
+- ✓ Expected daily submissions › today: dashboards, missing list and automatic reminders agree
+- ✓ Expected daily submissions › the automatic overdue message is off until it is switched on, and skips exempt people
+- ✓ Several roles › changing the primary role keeps the secondary ones
+- ✓ Several roles › a secondary role goes only when it is named, by someone who may
+- ✓ Several roles › one person can be Team Lead of one team and Scrum Master of another
+- ✓ Configuration rights › Administrators change the weekly days off; the change is audited with the previous value
+- ✓ Configuration rights › automatic reminders: Super Admin, and Administrators only when named by one
+- ✓ Configuration rights › every automatic reminder is off by default
+- ✓ team dashboard: open and pending-verification counts match the task list, within the scope
+- ✓ db/010 can run again without changing anything
 
 ## departments.test.js (new): 11/11
 
@@ -106,7 +128,7 @@ Repeat with `npm test` (needs a local PostgreSQL, see README §10).
 - ✓ a Scrum Master has the same limits as an employee
 - ✓ leads create tasks for the people and teams they lead, Management and above for everyone
 - ✓ converting a call or an action item follows the same rule
-- ✓ an employee cannot hand their own task to somebody else afterwards, except by a transfer with a reason
+- ✓ an employee cannot hand their own task to somebody else afterwards; a transfer goes to the other team
 - ✓ task_create_team_ids tells the app which teams to offer
 - ✓ a request that cannot be read gets a JSON answer, not a 500
 
@@ -243,14 +265,14 @@ Repeat with `npm test` (needs a local PostgreSQL, see README §10).
 - ✓ Modules by role (/me/modules) › employee gets their own work only
 - ✓ Modules by role (/me/modules) › team lead gets team scope and team work status
 - ✓ Modules by role (/me/modules) › management manages clients, projects, tasks and employees org-wide
-- ✓ Modules by role (/me/modules) › admin can manage employees, clients and projects but not settings or audit
+- ✓ Modules by role (/me/modules) › admin can manage employees, clients and projects and reaches settings, but not the audit trail
 - ✓ Modules by role (/me/modules) › super admin gets every module
 - ✓ Modules by role (/me/modules) › /auth/me carries the same module list
 - ✓ Role rules enforced by the API › management can create, update and delete clients and projects
 - ✓ Role rules enforced by the API › management can add, edit, deactivate and reactivate employees but not touch Admin accounts
 - ✓ Role rules enforced by the API › management can edit and delete any task
 - ✓ Role rules enforced by the API › admin adds employees, clients and projects
-- ✓ Role rules enforced by the API › admin cannot reach settings or the audit trail
+- ✓ Role rules enforced by the API › admin sees only the working-day and reminder settings, and not the audit trail
 - ✓ Role rules enforced by the API › only super admin can grant SuperAdmin or Administrator, or change an Admin account
 
 ## tasks.test.js: 22/22

@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Working days: weekly days off (setting calendar.weeklyOffDays), company holidays and approved
- * leave (tema_nexus.work_calendar). Kept deliberately small – there is no leave request or
+ * Working days: weekly days off (setting calendar.weeklyOffDays), company holidays, approved leave
+ * and reminder exemptions (tema_nexus.work_calendar). Kept deliberately small – there is no leave request or
  * approval flow here; whoever manages the employee records leave that was already approved.
  */
 const prisma = require('../../config/prisma');
@@ -17,10 +17,12 @@ const { asDate, businessDate, addDays } = require('../../utils/dates');
 const include = { employee: { select: employeeMini }, creator: { select: employeeMini } };
 const covers = (date) => ({ date_from: { lte: asDate(date) }, date_to: { gte: asDate(date) } });
 
-/** Ids of employees on leave that day. */
-async function onLeave(date) {
-  const rows = await prisma.work_calendar.findMany({ where: { entry_type: 'Leave', ...covers(date) }, select: { employee_id: true } });
-  return new Set(rows.map((r) => r.employee_id));
+/** Who gets no reminders that day, and why: Map employee_id → ON_LEAVE | EXEMPT. */
+async function notReminded(date) {
+  const rows = await prisma.work_calendar.findMany({ where: { employee_id: { not: null }, ...covers(date) }, select: { employee_id: true, entry_type: true } });
+  const out = new Map();
+  for (const r of rows) if (r.entry_type === 'Leave' || !out.has(r.employee_id)) out.set(r.employee_id, r.entry_type === 'Leave' ? 'ON_LEAVE' : 'EXEMPT');
+  return out;
 }
 
 async function dayInfo(date) {
@@ -40,7 +42,7 @@ async function list(user, q) {
       { date_from: { lte: asDate(to) }, date_to: { gte: asDate(from) } },
       q.entry_type ? { entry_type: q.entry_type } : {},
       q.employee_id ? { employee_id: q.employee_id } : {},
-      // holidays are for everyone; leave only for people whose records you can see
+      // holidays are for everyone; leave and exemptions only for people whose records you can see
       hasFullVisibility(user) ? {} : { OR: [{ entry_type: 'Holiday' }, { employee: employeeScopeWhere(user) }] },
     ],
   };
@@ -56,7 +58,7 @@ async function assertCanManage(user, { entry_type: type, employee_id: employeeId
   if (hasFullControl(user)) return;
   if (type === 'Holiday') throw ApiError.forbidden('Only Management or Admin can manage company holidays');
   const e = await prisma.employees.findUnique({ where: { employee_id: employeeId }, select: { employee_id: true, team_id: true } });
-  if (!e || !managesEmployee(user, e)) throw ApiError.forbidden('You can only record leave for members of teams you manage');
+  if (!e || !managesEmployee(user, e)) throw ApiError.forbidden('You can only record leave and exemptions for members of teams you manage');
 }
 
 async function create(user, body, ctx) {
@@ -85,4 +87,4 @@ async function remove(user, id, ctx) {
   await audit.record(ctx, { action: 'CALENDAR_DELETE', entityType: 'work_calendar', entityId: id, before: row });
 }
 
-module.exports = { onLeave, dayInfo, list, create, remove };
+module.exports = { notReminded, dayInfo, list, create, remove };

@@ -53,7 +53,8 @@ On a work entry: "Correct" is PATCH /tasks/{id}/updates/{updateId} with correcti
   permissions.can_edit and can_delete.
 - Files: POST /attachments/task/{id} as multipart field "files" (at most 5 files). Download with the
   Authorization header and save the blob.
-- "Transfer to another team" (can_transfer): team, reason (required), optional new owner from that team, checkbox
+- "Transfer to another team" (can_transfer): team, reason (required), and only if permissions.can_transfer_to_employee
+  an optional new owner from that team. Otherwise send no assigned_to: the task goes to that team's queue. Checkbox
   keep_previous_owner. If the response has still_visible=false, go back to the list.
 - "Ask another team for help" (can_raise_dependency): POST /tasks/{id}/dependencies with dependency_team_id,
   dependency_description, reason, due_date. Explain in the dialog: transfer gives the task away, a dependency does not.
@@ -76,17 +77,33 @@ acknowledge with POST /dependencies/{id}/status { "status": "Acknowledged" }.
 ## Step 4 – Scrum Master, reminders, leave
 
 ```
+- Roles of an employee: show every entry of roles and mark the one with is_primary. Changing the primary role sends
+  PUT /employees/{id}/roles { role_ids: [new primary role id], primary_role_id }. All other roles stay. Adding a role
+  sends it in role_ids together with the current primary role id. Removing a secondary role needs its own button with a
+  confirmation and sends its id in remove_role_ids: leaving a role out of role_ids no longer removes it. This also
+  applies to the Scrum Master teams dialog. Afterwards show kept_roles as "Still has: ...".
+- One person can be Team Lead and Scrum Master. Use managed_team_ids and scrum_team_ids from GET /auth/me, not role.
 - Employees page (Management, Admin): when the employee has the role "Scrum Master", show a team picker:
   GET and PUT /employees/{id}/scrum-teams { team_ids }.
 - Team form (Admin): department dropdown from GET /departments, preselect the row with is_default=true (ERP), and let
   the Admin choose another one. Never hard-code a department name or id.
 - Scrum Master dashboard: GET /dashboards/team, GET /submissions/missing, GET /reports/blockers. All read-only.
+  Open and Pending verification come from open_tasks and pending_verification_tasks per team, and from summary for the
+  total. Remove the extra GET /tasks requests that counted them; use the drilldown links when a number is clicked.
+- Missing list: show data.employees as it is. When is_working_day is false it is empty; show holiday or "Day off".
+  Show on_leave and exempt as separate small lists. Never work out in the frontend who should have submitted.
 - Reminder dialog: choose type (daily_update, overdue_tasks, blocked_tasks, pending_verification, open_dependencies,
   custom) and team or people. First POST /reminders with dry_run=true and show who will and will not be reminded and
-  why; then send the same body without dry_run. On one task use type "task" with task_id.
+  why (new reason EXEMPT); then send the same body without dry_run. On one task use type "task" with task_id.
 - "Escalate" on a task when can_escalate: POST /tasks/{id}/escalate { reason }.
 - Leave & holidays page: GET /calendar?from&to, POST /calendar, DELETE /calendar/{id}. Only Management and Admin
-  may add a Holiday.
+  may add a Holiday. entry_type "Exemption" with employee_id, date_from, date_to and title (the reason) excuses one
+  person from daily submissions and reminders; offer it when the calendar module has manage_exemptions. Remove any
+  exemption list kept in the frontend.
+- Settings page: show it when the settings module is in GET /me/modules (now also for Administrators). Show exactly the
+  entries of GET /settings and make a field read-only when writable is false. New: reminders.overdue { enabled }, and
+  reminders.administrators, a list of Administrators picked by a Super Admin. Keep all three reminders switched off
+  unless the user changes them, and ask for confirmation before switching one on.
 ```
 
 ## Step 5 – Reports

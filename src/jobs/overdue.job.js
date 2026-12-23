@@ -1,16 +1,17 @@
 'use strict';
 
 /**
- * Overdue reminders: notifies the assignee, creator and Team Lead for tasks past
+ * Overdue reminders (off until the setting reminders.overdue is enabled): notifies the assignee, creator and Team Lead for tasks past
  * their due date, and the allocated employee + requester + lead for overdue dependencies.
  * tema_nexus has no "last notified" column, so earlier overdue notifications are the
  * marker: each item is re-notified at most once per OVERDUE_RENOTIFY_HOURS.
  */
 const prisma = require('../config/prisma');
 const config = require('../config');
+const settings = require('../services/settings.service');
 const notifications = require('../services/notifications/notification.service');
 
-const { onLeave } = require('../modules/calendar/calendar.service');
+const { notReminded, dayInfo } = require('../modules/calendar/calendar.service');
 const { businessDate } = require('../utils/dates');
 
 const OVERDUE_TITLE = 'is overdue';
@@ -27,8 +28,8 @@ async function runOverdueCheck(now = new Date()) {
   const cutoff = new Date(now.getTime() - config.jobs.overdueRenotifyHours * 3600 * 1000);
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
-  const leave = await onLeave(businessDate(now)); // people on approved leave are not chased
-  const present = (ids) => ids.filter((id) => id && !leave.has(id));
+  const away = await notReminded(businessDate(now)); // people on leave or exempt are not chased
+  const present = (ids) => ids.filter((id) => id && !away.has(id));
 
   const overdue = await prisma.tasks.findMany({
     where: { deleted_at: null, due_date: { lt: today }, status: { notIn: ['Completed', 'Cancelled'] } },
@@ -90,4 +91,11 @@ async function runOverdueCheck(now = new Date()) {
   return { tasks: taskCount, dependencies: depCount };
 }
 
-module.exports = { runOverdueCheck };
+/** What the scheduler runs: nothing while switched off, on weekly days off and on holidays. */
+async function runScheduledOverdueCheck(now = new Date()) {
+  if (!(await settings.get('reminders.overdue')).enabled) return 'off';
+  if (!(await dayInfo(businessDate(now))).is_working_day) return 'non-working day';
+  return runOverdueCheck(now);
+}
+
+module.exports = { runOverdueCheck, runScheduledOverdueCheck };

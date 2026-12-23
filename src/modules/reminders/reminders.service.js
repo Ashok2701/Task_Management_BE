@@ -145,7 +145,7 @@ const depSelect = {
   main_task: { select: { task_id: true, task_number: true, task_title: true, team_id: true } },
 };
 
-const SKIP_BY_STATUS = { Submitted: 'ALREADY_SUBMITTED', Late: 'ALREADY_SUBMITTED', OnLeave: 'ON_LEAVE', Holiday: 'NON_WORKING_DAY', NonWorkingDay: 'NON_WORKING_DAY' };
+const SKIP_BY_STATUS = { Submitted: 'ALREADY_SUBMITTED', Late: 'ALREADY_SUBMITTED', OnLeave: 'ON_LEAVE', Holiday: 'NON_WORKING_DAY', NonWorkingDay: 'NON_WORKING_DAY', Exempt: 'EXEMPT' };
 
 /** Rows and skipped people for "you have not submitted your daily update". */
 async function dailyUpdateRows(ids, date) {
@@ -239,9 +239,9 @@ async function build(user, body) {
 async function send(user, body, ctx) {
   if (body.date && body.date > businessDate()) throw ApiError.badRequest('A reminder cannot be sent for a future date');
   const built = await build(user, body);
-  const leave = await calendar.onLeave(businessDate());
-  const skipped = [...built.skipped, ...built.rows.filter((r) => leave.has(r.recipient_id)).map((r) => ({ employee_id: r.recipient_id, reason: 'ON_LEAVE' }))];
-  const rows = built.rows.filter((r) => !leave.has(r.recipient_id));
+  const away = await calendar.notReminded(businessDate());
+  const skipped = [...built.skipped, ...built.rows.filter((r) => away.has(r.recipient_id)).map((r) => ({ employee_id: r.recipient_id, reason: away.get(r.recipient_id) }))];
+  const rows = built.rows.filter((r) => !away.has(r.recipient_id));
 
   let sent;
   if (body.dry_run) {

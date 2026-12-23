@@ -81,7 +81,7 @@ test('converting a call or an action item follows the same rule', async () => {
   expect((await convertItem(u.paul)).status).toBe(201); // Paul can take his own item
 });
 
-test('an employee cannot hand their own task to somebody else afterwards, except by a transfer with a reason', async () => {
+test('an employee cannot hand their own task to somebody else afterwards; a transfer goes to the other team', async () => {
   const { task_id: id } = (await create(u.john, { assigned_to: u.john.id })).body.data;
   const assign = (user, body) => as(user).post(`/api/v1/tasks/${id}/assign`, body);
   refused(await assign(u.john, { employee_id: u.paul.id }), 'ASSIGNEE_OUT_OF_SCOPE');
@@ -95,9 +95,9 @@ test('an employee cannot hand their own task to somebody else afterwards, except
 
   const dep = await as(u.john).post(`/api/v1/tasks/${id}/dependencies`, { dependency_team_id: teams.x3.team_id, allocated_employee_id: u.paul.id, dependency_description: 'Need the X3 export' });
   expect(dep.status).toBe(201);
-  const moved = await as(u.john).post(`/api/v1/tasks/${queued}/transfer`, { team_id: teams.x3.team_id, assigned_to: u.paul.id, reason: 'Belongs to X3' });
+  const moved = await as(u.john).post(`/api/v1/tasks/${queued}/transfer`, { team_id: teams.x3.team_id, reason: 'Belongs to X3' });
   expect(moved.status).toBe(200);
-  expect(moved.body.data.assigned_to).toBe(u.paul.id);
+  expect(moved.body.data.assigned_to).toBeNull();
 });
 
 test('task_create_team_ids tells the app which teams to offer', async () => {

@@ -10,7 +10,7 @@
  *
  * Role summary
  *   SUPER_ADMIN      everything, including settings, audit trail and granting Admin
- *   ADMIN            employees, teams, clients, projects; sees and manages all work
+ *   ADMIN            employees, teams, clients, projects, weekly days off; sees and manages all work
  *   MANAGEMENT       sees all work; full CRUD on clients, projects, tasks and employees (incl. activate/deactivate)
  *   DEPARTMENT_HEAD  the teams of their department; can maintain clients and projects
  *   SCRUM_MASTER     view-only: work, daily reporting, blockers and reports of the teams given to them; sends reminders
@@ -192,7 +192,7 @@ const MODULES = [
     group: 'Directory',
     api: '/calendar',
     show: (r) => can(r, P.CALENDAR_MANAGE),
-    actions: (r) => ['view', 'manage_leave', can(r, P.TASK_READ_ALL) && 'manage_holidays'],
+    actions: (r) => ['view', 'manage_leave', 'manage_exemptions', can(r, P.TASK_READ_ALL) && 'manage_holidays', can(r, P.WORKING_DAYS_MANAGE) && 'manage_working_days'],
   },
   {
     key: 'reports',
@@ -223,7 +223,7 @@ const MODULES = [
     label: 'Settings',
     group: 'Administration',
     api: '/settings',
-    show: (r) => can(r, P.SETTINGS_MANAGE),
+    show: (r) => can(r, P.SETTINGS_MANAGE) || can(r, P.WORKING_DAYS_MANAGE), // GET /settings lists only what the person may see
     actions: () => ['view', 'update'],
   },
 ];

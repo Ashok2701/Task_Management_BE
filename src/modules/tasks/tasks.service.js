@@ -142,6 +142,7 @@ const BUCKETS = {
   on_hold: () => ({ status: 'On_Hold' }),
   blocked: () => ({ OR: [{ is_blocked: true }, { status: 'Blocked' }] }),
   overdue: () => ({ due_date: { lt: startOfToday() }, status: { notIn: CLOSED } }),
+  pending_verification: () => ({ status: { in: lifecycle.VERIFYING } }),
 };
 
 function startOfToday() {

@@ -49,7 +49,7 @@ module.exports = {
       reviewer_id: id.optional(),
       is_blocked: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
       // dashboard drill-down: same definitions as the dashboard counts (see BUCKETS in tasks.service)
-      bucket: z.enum(['all', 'open', 'completed', 'in_progress', 'new', 'on_hold', 'blocked', 'overdue']).optional(),
+      bucket: z.enum(['all', 'open', 'completed', 'in_progress', 'new', 'on_hold', 'blocked', 'overdue', 'pending_verification']).optional(),
       department_id: id.optional(),
       no_team: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
       no_client: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),

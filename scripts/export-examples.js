@@ -104,6 +104,13 @@ async function main() {
   await get(u.management, '/reports/data-quality');
   await get(u.fsLead, '/notifications', '/notifications?pageSize=3');
 
+  await get(u.fsLead, '/dashboards/team');
+  await call(u.admin, 'put', '/settings/{key}', '/settings/calendar.weeklyOffDays', { value: [0, 6] });
+  await get(u.opsAdmin, '/settings');
+  const roles = Object.fromEntries((await prisma.roles.findMany()).map((r) => [r.role_name, r.role_id]));
+  await call(u.management, 'put', '/employees/{id}/roles', `/employees/${u.john.id}/roles`, { role_ids: [roles.Employee, roles['Scrum Master']], primary_role_id: roles.Employee });
+  await get(u.john, '/auth/me');
+
   // the test users have @test.local addresses; show the company domain in the documents
   out = JSON.parse(JSON.stringify(out).replaceAll('@test.local', '@tema-systems.com'));
   fs.writeFileSync(path.join(__dirname, '../src/docs/examples.json'), `${JSON.stringify(out, null, 1)}\n`);

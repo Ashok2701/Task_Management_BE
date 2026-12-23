@@ -11,6 +11,7 @@ const { loadAuthUser } = require('../../middleware/auth');
 const { ROLE_PERMISSIONS } = require('../../config/permissions');
 const { modulesFor } = require('../../config/modules');
 const { employeeDirectory } = require('../../utils/sanitize');
+const { describeRoles } = require('../../config/roles');
 const { taskCreateTeamIds } = require('../../utils/scope');
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -46,7 +47,9 @@ async function profile(employeeId) {
     employee,
     role: auth.role,
     managed_team_ids: auth.managedTeamIds,
-    permissions: [...(ROLE_PERMISSIONS[auth.role] || [])],
+    permissions: [...(ROLE_PERMISSIONS[auth.role] || []), ...auth.grants],
+    ...describeRoles(employee.employee_roles),
+    scrum_team_ids: auth.scrumTeamIds,
     viewable_team_ids: auth.viewTeamIds,
     task_create_team_ids: taskCreateTeamIds(auth),
     modules: await modulesFor(auth),

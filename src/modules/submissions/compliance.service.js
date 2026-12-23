@@ -1,16 +1,16 @@
 'use strict';
 
 /**
- * Status of each employee's daily submission, taking weekly days off, company holidays and
- * approved leave into account. Used by /submissions/status, /submissions/day, the compliance
- * report and the reminders, so they always agree.
+ * Status of each employee's daily submission, taking weekly days off, company holidays, approved
+ * leave and reminder exemptions into account. Used by /submissions/status, /day and /missing, the
+ * dashboards, the reports and the reminders, so they always agree.
  *
  *   Submitted     submitted on the day itself
  *   Late          submitted on a later day
  *   InProgress    work is logged but the day has not been submitted
  *   Pending       today, nothing yet
  *   Missing       a past working day with nothing
- *   OnLeave | Holiday | NonWorkingDay   nothing expected
+ *   OnLeave | Holiday | NonWorkingDay | Exempt   nothing expected
  */
 const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
@@ -18,7 +18,8 @@ const config = require('../../config');
 const settings = require('../../services/settings.service');
 const { businessDate } = require('../../utils/dates');
 
-const STATUSES = ['Submitted', 'Late', 'InProgress', 'Pending', 'Missing', 'OnLeave', 'Holiday', 'NonWorkingDay'];
+const STATUSES = ['Submitted', 'Late', 'InProgress', 'Pending', 'Missing', 'OnLeave', 'Holiday', 'NonWorkingDay', 'Exempt'];
+const NOT_SUBMITTED = ['InProgress', 'Pending', 'Missing']; // expected, but not there (yet)
 
 async function dailyStatus({ from, to, employeeIds }) {
   if (!employeeIds.length) return [];
@@ -39,9 +40,10 @@ async function dailyStatus({ from, to, employeeIds }) {
       CASE
         WHEN s.submission_id IS NOT NULL THEN
           CASE WHEN (COALESCE(s.first_submitted_at, s.submitted_at) AT TIME ZONE ${config.timezone})::date <= d.day THEN 'Submitted' ELSE 'Late' END
-        WHEN EXISTS (SELECT 1 FROM tema_nexus.work_calendar w WHERE w.employee_id = e.employee_id AND d.day BETWEEN w.date_from AND w.date_to) THEN 'OnLeave'
+        WHEN EXISTS (SELECT 1 FROM tema_nexus.work_calendar w WHERE w.employee_id = e.employee_id AND w.entry_type = 'Leave' AND d.day BETWEEN w.date_from AND w.date_to) THEN 'OnLeave'
         WHEN EXISTS (SELECT 1 FROM tema_nexus.work_calendar w WHERE w.employee_id IS NULL AND d.day BETWEEN w.date_from AND w.date_to) THEN 'Holiday'
         WHEN ${offDay} THEN 'NonWorkingDay'
+        WHEN EXISTS (SELECT 1 FROM tema_nexus.work_calendar w WHERE w.employee_id = e.employee_id AND w.entry_type = 'Exemption' AND d.day BETWEEN w.date_from AND w.date_to) THEN 'Exempt'
         WHEN l.entries IS NOT NULL THEN 'InProgress'
         WHEN d.day >= ${today}::date THEN 'Pending'
         ELSE 'Missing'
@@ -67,13 +69,14 @@ function summarise(rows) {
     if (!by.has(r.employee_id)) {
       by.set(r.employee_id, {
         employee_id: r.employee_id, employee_name: r.employee_name, team_id: r.team_id, team_name: r.team_name,
-        expected_days: 0, submitted: 0, late: 0, missing: 0, on_leave: 0, holidays: 0, hours_logged: 0, last_submission_date: null,
+        expected_days: 0, submitted: 0, late: 0, missing: 0, on_leave: 0, holidays: 0, exempt: 0, hours_logged: 0, last_submission_date: null,
       });
     }
     const e = by.get(r.employee_id);
     e.hours_logged = Math.round((e.hours_logged + r.hours_logged) * 100) / 100;
     if (r.status === 'OnLeave') e.on_leave += 1;
     else if (r.status === 'Holiday') e.holidays += 1;
+    else if (r.status === 'Exempt') e.exempt += 1;
     else if (r.status === 'Submitted' || r.status === 'Late') {
       e.expected_days += 1;
       e[r.status === 'Late' ? 'late' : 'submitted'] += 1;
@@ -90,4 +93,17 @@ function summarise(rows) {
   }));
 }
 
-module.exports = { STATUSES, dailyStatus, summarise };
+/** One day in numbers, for the dashboards. */
+async function dayCounts(date, employeeIds) {
+  const rows = await dailyStatus({ from: date, to: date, employeeIds });
+  const n = (...s) => rows.filter((r) => s.includes(r.status)).length;
+  const submitted = n('Submitted', 'Late');
+  const missing = n(...NOT_SUBMITTED);
+  return {
+    date, expected: submitted + missing, submitted, missing,
+    on_leave: n('OnLeave'), exempt: n('Exempt'), non_working: n('Holiday', 'NonWorkingDay'),
+    missing_ids: rows.filter((r) => NOT_SUBMITTED.includes(r.status)).map((r) => r.employee_id),
+  };
+}
+
+module.exports = { STATUSES, NOT_SUBMITTED, dailyStatus, dayCounts, summarise };

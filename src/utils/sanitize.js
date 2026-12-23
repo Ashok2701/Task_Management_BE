@@ -17,7 +17,7 @@ const employeeDirectory = {
   department: { select: { department_id: true, department_name: true } },
   team: { select: { team_id: true, team_name: true } },
   reporting_manager: { select: { employee_id: true, employee_name: true } },
-  employee_roles: { select: { role: { select: { role_id: true, role_name: true } } } },
+  employee_roles: { select: { is_primary: true, role: { select: { role_id: true, role_name: true } } } },
 };
 
 const teamMini = { team_id: true, team_name: true };

@@ -65,7 +65,7 @@ describe('a database with the old names', () => {
     expect(await apiRole(u.opsAdmin)).toBe('ADMIN');
     expect(await apiRole(u.management)).toBe('MANAGEMENT');
     expect(await apiRole(u.john)).toBe('EMPLOYEE');
-    expect((await as(u.opsAdmin).get('/api/v1/settings')).status).toBe(403);
+    expect((await as(u.opsAdmin).get('/api/v1/audit-logs')).status).toBe(403);
   });
 
   test('people, tasks and scrum teams of a duplicate move to the real team, and its lead stays', async () => {

@@ -77,6 +77,8 @@ const P = Object.freeze({
   INTAKE_REVIEW: 'intake:review',
 
   SETTINGS_MANAGE: 'settings:manage',
+  WORKING_DAYS_MANAGE: 'settings:working_days', // weekly days off
+  REMINDER_CONFIGURE: 'settings:reminders', // automatic reminders; an Admin only when a Super Admin names them
 });
 
 const base = [
@@ -131,8 +133,8 @@ const management = [
 ];
 
 // Admin: runs the directory – employees, teams, clients, projects – and sees all work.
-// Application settings, the audit trail and granting Admin/Super Admin stay with Super Admin.
-const ADMIN_EXCLUDED = new Set([P.SETTINGS_MANAGE, P.AUDIT_READ]);
+// Application settings (except weekly days off), the audit trail and granting Admin/Super Admin stay with Super Admin.
+const ADMIN_EXCLUDED = new Set([P.SETTINGS_MANAGE, P.REMINDER_CONFIGURE, P.AUDIT_READ]);
 const admin = Object.values(P).filter((p) => !ADMIN_EXCLUDED.has(p));
 
 const superAdmin = Object.values(P);
@@ -151,6 +153,9 @@ function hasPermission(role, permission) {
   return ROLE_PERMISSIONS[role]?.has(permission) ?? false;
 }
 
+/** Like hasPermission, plus what was granted to this person (user.grants, see middleware/auth). */
+const userCan = (user, permission) => hasPermission(user.role, permission) || !!user.grants?.includes(permission);
+
 /** Admin or Super Admin (the roles that administer the whole organisation). */
 const isAdminRole = (role) => role === 'ADMIN' || role === 'SUPER_ADMIN';
 
@@ -158,4 +163,4 @@ function atLeast(role, minRole) {
   return (ROLE_RANK[role] || 0) >= (ROLE_RANK[minRole] || Infinity);
 }
 
-module.exports = { ROLES, ROLE_RANK, PERMISSIONS: P, ROLE_PERMISSIONS, hasPermission, atLeast, isAdminRole };
+module.exports = { ROLES, ROLE_RANK, PERMISSIONS: P, ROLE_PERMISSIONS, hasPermission, userCan, atLeast, isAdminRole };

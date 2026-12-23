@@ -123,6 +123,7 @@ model employee_roles {
   role_id          String     @db.Uuid
   assigned_by      String?    @db.Uuid
   assigned_at      DateTime   @default(now()) @db.Timestamptz(6)
+  is_primary       Boolean    @default(false)
   assigner         employees? @relation("employee_roles_assigned_byToemployees", fields: [assigned_by], references: [employee_id], onUpdate: NoAction)
   employee         employees  @relation("employee_roles_employee_idToemployees", fields: [employee_id], references: [employee_id], onDelete: Cascade, onUpdate: NoAction)
   role             roles      @relation(fields: [role_id], references: [role_id], onUpdate: NoAction)

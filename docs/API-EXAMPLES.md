@@ -5,14 +5,14 @@ All calls need `Authorization: Bearer <accessToken>`.
 
 ## PUT /employees/{id}/scrum-teams
 
-`PUT /api/v1/employees/0aaa50bd-22ee-40b4-957e-d88986e2aa36/scrum-teams`
+`PUT /api/v1/employees/688c6f5d-3fc9-46cc-8820-ea6fc1e4dd08/scrum-teams`
 
 Request
 
 ```json
 {
   "team_ids": [
-    "0b744987-e987-48ac-999c-2e6ec3a5335e"
+    "c82e8391-aac4-4039-9756-dd6a055d1e11"
   ]
 }
 ```
@@ -22,11 +22,11 @@ Response 200
 ```json
 {
   "data": {
-    "employee_id": "0aaa50bd-22ee-40b4-957e-d88986e2aa36",
+    "employee_id": "688c6f5d-3fc9-46cc-8820-ea6fc1e4dd08",
     "has_scrum_master_role": true,
     "teams": [
       {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       }
     ]
@@ -44,10 +44,10 @@ Request
 {
   "task_title": "Coke invoice export",
   "task_description": "Invoices from X3 must reach the portal",
-  "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
-  "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
-  "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-  "reviewer_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+  "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
+  "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
+  "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+  "reviewer_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
   "priority": "High",
   "task_date": "2026-12-17",
   "due_date": "2026-12-22",
@@ -60,17 +60,17 @@ Response 201
 ```json
 {
   "data": {
-    "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "task_number": "TSK-0000011",
-    "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
-    "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+    "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "task_number": "TSK-0000010",
+    "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
+    "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
     "task_title": "Coke invoice export",
     "task_description": "Invoices from X3 must reach the portal",
     "task_category": "Other",
-    "created_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+    "created_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
     "task_date": "2026-12-17T00:00:00.000Z",
     "due_date": "2026-12-22T00:00:00.000Z",
     "priority": "High",
@@ -88,48 +88,48 @@ Response 201
     "legacy_visible": null,
     "legacy_constant": null,
     "legacy_reason": null,
-    "created_at": "2026-12-23T03:13:26.747Z",
-    "updated_at": "2026-12-23T03:13:26.747Z",
+    "created_at": "2026-12-23T07:59:33.881Z",
+    "updated_at": "2026-12-23T07:59:33.881Z",
     "deleted_at": null,
-    "reviewer_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+    "reviewer_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
     "planning": {
       "estimated_hours": 16,
       "remaining_hours": null,
       "expected_completion_date": null,
       "next_action": null,
-      "updated_at": "2026-12-23T03:13:26.759Z"
+      "updated_at": "2026-12-23T07:59:33.890Z"
     },
     "client": {
-      "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+      "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
       "client_code": "COKE",
       "client_name": "Coke"
     },
     "project": {
-      "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+      "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
       "project_code": "COKE-ERP",
       "project_name": "Coke ERP"
     },
     "team": {
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "team_name": "Full Stack"
     },
     "creator": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "assignee": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "reviewer": {
-      "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+      "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
       "employee_name": "FS Lead",
       "employee_code": "T0005",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "_count": {
       "task_dependencies": 0,
@@ -139,37 +139,37 @@ Response 201
       "task_comments": 0
     },
     "assigner": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "tester": null,
     "closer": null,
     "task_assignments": [
       {
-        "task_assignment_id": "87392a42-2781-4f49-b1e4-7e8ea7d1c6e2",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
-        "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "assigned_at": "2026-12-23T03:13:26.751Z",
+        "task_assignment_id": "9aee6cf7-9bcf-4141-ae68-e36bfdaecd1c",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+        "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "assigned_at": "2026-12-23T07:59:33.883Z",
         "unassigned_at": null,
         "assignment_note": null,
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "assigner": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
         }
       }
@@ -187,7 +187,7 @@ Response 201
     "participants": {
       "teams": [
         {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack",
           "roles": [
             "owner"
@@ -196,19 +196,19 @@ Response 201
       ],
       "employees": [
         {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "roles": [
             "owner"
           ]
         },
         {
-          "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+          "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
           "employee_name": "FS Lead",
           "employee_code": "T0005",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "roles": [
             "reviewer"
           ]
@@ -225,6 +225,8 @@ Response 201
       "can_verify": false,
       "can_claim": false,
       "can_transfer": true,
+      "can_assign_others": false,
+      "can_transfer_to_employee": false,
       "can_set_reviewer": true,
       "can_plan": true,
       "can_raise_dependency": true,
@@ -264,7 +266,7 @@ Request
   "plan_for_tomorrow": "Test with real invoices",
   "task_updates": [
     {
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
       "update_text": "Mapping of invoice header and lines",
       "hours_spent": 5,
       "progress_percentage": 40,
@@ -280,8 +282,8 @@ Response 201
 ```json
 {
   "data": {
-    "submission_id": "2bd1e792-3fbb-4336-89ad-aa8d494f0ed7",
-    "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+    "submission_id": "5037c030-21e5-42ac-9584-3f1fb4662e90",
+    "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
     "submission_date": "2026-12-22T00:00:00.000Z",
     "completed_work": "Export mapping finished",
     "work_in_progress": null,
@@ -289,63 +291,63 @@ Response 201
     "blockers": null,
     "dependencies": null,
     "plan_for_tomorrow": "Test with real invoices",
-    "submitted_at": "2026-12-23T03:13:26.808Z",
-    "updated_at": "2026-12-23T03:13:26.809Z",
-    "first_submitted_at": "2026-12-23T03:13:26.808Z",
+    "submitted_at": "2026-12-23T07:59:33.939Z",
+    "updated_at": "2026-12-23T07:59:33.939Z",
+    "first_submitted_at": "2026-12-23T07:59:33.939Z",
     "employee": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       }
     },
     "task_updates": [
       {
-        "task_update_id": "e618792a-cea4-4738-82fc-23b42910b212",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "task_update_id": "fbb3552a-2d24-4c84-8998-17fde4a8555f",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "update_text": "Mapping of invoice header and lines",
         "progress_percentage": 40,
         "hours_spent": 5,
         "update_source": "Manual",
-        "created_at": "2026-12-23T03:13:26.815Z",
+        "created_at": "2026-12-23T07:59:33.945Z",
         "work_date": "2026-12-22T00:00:00.000Z",
         "entry_type": "WorkLog",
         "blockers": "VPN is slow",
         "next_action": "Test import",
-        "submission_id": "2bd1e792-3fbb-4336-89ad-aa8d494f0ed7",
+        "submission_id": "5037c030-21e5-42ac-9584-3f1fb4662e90",
         "client_entry_id": null,
         "updated_at": null,
         "updated_by": null,
         "deleted_at": null,
         "deleted_by": null,
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "corrector": null,
         "task": {
-          "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-          "task_number": "TSK-0000011",
+          "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+          "task_number": "TSK-0000010",
           "task_title": "Coke invoice export",
           "status": "Assigned",
           "client": {
-            "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+            "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
             "client_code": "COKE",
             "client_name": "Coke"
           },
           "project": {
-            "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+            "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
             "project_code": "COKE-ERP",
             "project_name": "Coke ERP"
           },
           "team": {
-            "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+            "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
             "team_name": "Full Stack"
           }
         },
@@ -354,54 +356,54 @@ Response 201
           "remaining_hours": null,
           "expected_completion_date": null,
           "next_action": "Test import",
-          "updated_at": "2026-12-23T03:13:26.805Z"
+          "updated_at": "2026-12-23T07:59:33.936Z"
         }
       }
     ],
     "day_entries": [
       {
-        "task_update_id": "e618792a-cea4-4738-82fc-23b42910b212",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "task_update_id": "fbb3552a-2d24-4c84-8998-17fde4a8555f",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "update_text": "Mapping of invoice header and lines",
         "progress_percentage": 40,
         "hours_spent": 5,
         "update_source": "Manual",
-        "created_at": "2026-12-23T03:13:26.815Z",
+        "created_at": "2026-12-23T07:59:33.945Z",
         "work_date": "2026-12-22T00:00:00.000Z",
         "entry_type": "WorkLog",
         "blockers": "VPN is slow",
         "next_action": "Test import",
-        "submission_id": "2bd1e792-3fbb-4336-89ad-aa8d494f0ed7",
+        "submission_id": "5037c030-21e5-42ac-9584-3f1fb4662e90",
         "client_entry_id": null,
         "updated_at": null,
         "updated_by": null,
         "deleted_at": null,
         "deleted_by": null,
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "corrector": null,
         "task": {
-          "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-          "task_number": "TSK-0000011",
+          "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+          "task_number": "TSK-0000010",
           "task_title": "Coke invoice export",
           "status": "In_Progress",
           "client": {
-            "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+            "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
             "client_code": "COKE",
             "client_name": "Coke"
           },
           "project": {
-            "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+            "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
             "project_code": "COKE-ERP",
             "project_name": "Coke ERP"
           },
           "team": {
-            "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+            "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
             "team_name": "Full Stack"
           }
         }
@@ -414,7 +416,7 @@ Response 201
 
 ## POST /tasks/{id}/updates
 
-`POST /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/updates`
+`POST /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/updates`
 
 Request
 
@@ -435,14 +437,14 @@ Response 201
 ```json
 {
   "data": {
-    "task_update_id": "df242d25-3c8a-4251-ba3a-118f6a5ba015",
-    "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+    "task_update_id": "3b376025-3d73-4b19-bf41-a58ace5de1b0",
+    "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
     "update_text": "Tested with 20 invoices",
     "progress_percentage": 60,
     "hours_spent": 3,
     "update_source": "Manual",
-    "created_at": "2026-12-23T03:13:26.845Z",
+    "created_at": "2026-12-23T07:59:33.971Z",
     "work_date": "2026-12-23T00:00:00.000Z",
     "entry_type": "WorkLog",
     "blockers": null,
@@ -454,29 +456,29 @@ Response 201
     "deleted_at": null,
     "deleted_by": null,
     "employee": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "corrector": null,
     "task": {
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "task_number": "TSK-0000011",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "task_number": "TSK-0000010",
       "task_title": "Coke invoice export",
       "status": "In_Progress",
       "client": {
-        "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+        "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
         "client_code": "COKE",
         "client_name": "Coke"
       },
       "project": {
-        "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+        "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
         "project_code": "COKE-ERP",
         "project_name": "Coke ERP"
       },
       "team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       }
     },
@@ -485,7 +487,7 @@ Response 201
       "remaining_hours": 6,
       "expected_completion_date": null,
       "next_action": "Handle credit notes",
-      "updated_at": "2026-12-23T03:13:26.839Z"
+      "updated_at": "2026-12-23T07:59:33.966Z"
     }
   }
 }
@@ -493,7 +495,7 @@ Response 201
 
 ## PATCH /tasks/{id}/updates/{updateId}
 
-`PATCH /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/updates/df242d25-3c8a-4251-ba3a-118f6a5ba015`
+`PATCH /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/updates/3b376025-3d73-4b19-bf41-a58ace5de1b0`
 
 Request
 
@@ -509,53 +511,53 @@ Response 200
 ```json
 {
   "data": {
-    "task_update_id": "df242d25-3c8a-4251-ba3a-118f6a5ba015",
-    "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+    "task_update_id": "3b376025-3d73-4b19-bf41-a58ace5de1b0",
+    "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
     "update_text": "Tested with 20 invoices",
     "progress_percentage": 60,
     "hours_spent": 2.5,
     "update_source": "Manual",
-    "created_at": "2026-12-23T03:13:26.845Z",
+    "created_at": "2026-12-23T07:59:33.971Z",
     "work_date": "2026-12-23T00:00:00.000Z",
     "entry_type": "WorkLog",
     "blockers": null,
     "next_action": "Handle credit notes",
     "submission_id": null,
     "client_entry_id": "6f1c2a34-9a51-4a0e-8f0e-1f6a5f0f7b21",
-    "updated_at": "2026-12-23T03:13:26.867Z",
-    "updated_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+    "updated_at": "2026-12-23T07:59:33.992Z",
+    "updated_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
     "deleted_at": null,
     "deleted_by": null,
     "employee": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "corrector": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "task": {
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "task_number": "TSK-0000011",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "task_number": "TSK-0000010",
       "task_title": "Coke invoice export",
       "status": "In_Progress",
       "client": {
-        "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+        "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
         "client_code": "COKE",
         "client_name": "Coke"
       },
       "project": {
-        "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+        "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
         "project_code": "COKE-ERP",
         "project_name": "Coke ERP"
       },
       "team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       }
     }
@@ -565,7 +567,7 @@ Response 200
 
 ## GET /tasks/{id}/updates
 
-`GET /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/updates`
+`GET /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/updates`
 
 Response 200
 
@@ -573,61 +575,61 @@ Response 200
 {
   "data": [
     {
-      "task_update_id": "df242d25-3c8a-4251-ba3a-118f6a5ba015",
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "task_update_id": "3b376025-3d73-4b19-bf41-a58ace5de1b0",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "update_text": "Tested with 20 invoices",
       "progress_percentage": 60,
       "hours_spent": 2.5,
       "update_source": "Manual",
-      "created_at": "2026-12-23T03:13:26.845Z",
+      "created_at": "2026-12-23T07:59:33.971Z",
       "work_date": "2026-12-23T00:00:00.000Z",
       "entry_type": "WorkLog",
       "blockers": null,
       "next_action": "Handle credit notes",
       "submission_id": null,
       "client_entry_id": "6f1c2a34-9a51-4a0e-8f0e-1f6a5f0f7b21",
-      "updated_at": "2026-12-23T03:13:26.867Z",
-      "updated_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "updated_at": "2026-12-23T07:59:33.992Z",
+      "updated_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "deleted_at": null,
       "deleted_by": null,
       "employee": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "corrector": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       }
     },
     {
-      "task_update_id": "e618792a-cea4-4738-82fc-23b42910b212",
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "task_update_id": "fbb3552a-2d24-4c84-8998-17fde4a8555f",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "update_text": "Mapping of invoice header and lines",
       "progress_percentage": 40,
       "hours_spent": 5,
       "update_source": "Manual",
-      "created_at": "2026-12-23T03:13:26.815Z",
+      "created_at": "2026-12-23T07:59:33.945Z",
       "work_date": "2026-12-22T00:00:00.000Z",
       "entry_type": "WorkLog",
       "blockers": "VPN is slow",
       "next_action": "Test import",
-      "submission_id": "2bd1e792-3fbb-4336-89ad-aa8d494f0ed7",
+      "submission_id": "5037c030-21e5-42ac-9584-3f1fb4662e90",
       "client_entry_id": null,
       "updated_at": null,
       "updated_by": null,
       "deleted_at": null,
       "deleted_by": null,
       "employee": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "corrector": null
     }
@@ -643,7 +645,7 @@ Response 200
 
 ## GET /tasks/{id}/updates/{updateId}/history
 
-`GET /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/updates/df242d25-3c8a-4251-ba3a-118f6a5ba015/history`
+`GET /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/updates/3b376025-3d73-4b19-bf41-a58ace5de1b0/history`
 
 Response 200
 
@@ -651,76 +653,76 @@ Response 200
 {
   "data": {
     "entry": {
-      "task_update_id": "df242d25-3c8a-4251-ba3a-118f6a5ba015",
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "task_update_id": "3b376025-3d73-4b19-bf41-a58ace5de1b0",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "update_text": "Tested with 20 invoices",
       "progress_percentage": 60,
       "hours_spent": 2.5,
       "update_source": "Manual",
-      "created_at": "2026-12-23T03:13:26.845Z",
+      "created_at": "2026-12-23T07:59:33.971Z",
       "work_date": "2026-12-23T00:00:00.000Z",
       "entry_type": "WorkLog",
       "blockers": null,
       "next_action": "Handle credit notes",
       "submission_id": null,
       "client_entry_id": "6f1c2a34-9a51-4a0e-8f0e-1f6a5f0f7b21",
-      "updated_at": "2026-12-23T03:13:26.867Z",
-      "updated_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "updated_at": "2026-12-23T07:59:33.992Z",
+      "updated_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "deleted_at": null,
       "deleted_by": null,
       "employee": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "corrector": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "task": {
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "task_number": "TSK-0000011",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "task_number": "TSK-0000010",
         "task_title": "Coke invoice export",
         "status": "In_Progress",
         "client": {
-          "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+          "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
           "client_code": "COKE",
           "client_name": "Coke"
         },
         "project": {
-          "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+          "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
           "project_code": "COKE-ERP",
           "project_name": "Coke ERP"
         },
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
         }
       }
     },
     "corrections": [
       {
-        "audit_log_id": "a0493e6a-82ba-47fa-a860-927239082b57",
+        "audit_log_id": "0d1aa86e-af88-458b-9fa2-573fc38648ed",
         "action": "WORK_LOG_CORRECT",
         "old_values": {
-          "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
+          "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
           "hours_spent": 3
         },
         "new_values": {
           "reason": "Lunch counted by mistake",
-          "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
+          "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
           "hours_spent": 2.5
         },
-        "occurred_at": "2026-12-23T03:13:26.871Z",
+        "occurred_at": "2026-12-23T07:59:33.995Z",
         "actor": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         }
       }
     ]
@@ -730,7 +732,7 @@ Response 200
 
 ## GET /work-logs
 
-`GET /api/v1/work-logs?from=2026-12-22&to=2026-12-23&team_id=0b744987-e987-48ac-999c-2e6ec3a5335e`
+`GET /api/v1/work-logs?from=2026-12-22&to=2026-12-23&team_id=c82e8391-aac4-4039-9756-dd6a055d1e11`
 
 Response 200
 
@@ -738,100 +740,100 @@ Response 200
 {
   "data": [
     {
-      "task_update_id": "df242d25-3c8a-4251-ba3a-118f6a5ba015",
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "task_update_id": "3b376025-3d73-4b19-bf41-a58ace5de1b0",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "update_text": "Tested with 20 invoices",
       "progress_percentage": 60,
       "hours_spent": 2.5,
       "update_source": "Manual",
-      "created_at": "2026-12-23T03:13:26.845Z",
+      "created_at": "2026-12-23T07:59:33.971Z",
       "work_date": "2026-12-23T00:00:00.000Z",
       "entry_type": "WorkLog",
       "blockers": null,
       "next_action": "Handle credit notes",
       "submission_id": null,
       "client_entry_id": "6f1c2a34-9a51-4a0e-8f0e-1f6a5f0f7b21",
-      "updated_at": "2026-12-23T03:13:26.867Z",
-      "updated_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "updated_at": "2026-12-23T07:59:33.992Z",
+      "updated_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "deleted_at": null,
       "deleted_by": null,
       "employee": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "corrector": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "task": {
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "task_number": "TSK-0000011",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "task_number": "TSK-0000010",
         "task_title": "Coke invoice export",
         "status": "In_Progress",
         "client": {
-          "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+          "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
           "client_code": "COKE",
           "client_name": "Coke"
         },
         "project": {
-          "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+          "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
           "project_code": "COKE-ERP",
           "project_name": "Coke ERP"
         },
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
         }
       }
     },
     {
-      "task_update_id": "e618792a-cea4-4738-82fc-23b42910b212",
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "task_update_id": "fbb3552a-2d24-4c84-8998-17fde4a8555f",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "update_text": "Mapping of invoice header and lines",
       "progress_percentage": 40,
       "hours_spent": 5,
       "update_source": "Manual",
-      "created_at": "2026-12-23T03:13:26.815Z",
+      "created_at": "2026-12-23T07:59:33.945Z",
       "work_date": "2026-12-22T00:00:00.000Z",
       "entry_type": "WorkLog",
       "blockers": "VPN is slow",
       "next_action": "Test import",
-      "submission_id": "2bd1e792-3fbb-4336-89ad-aa8d494f0ed7",
+      "submission_id": "5037c030-21e5-42ac-9584-3f1fb4662e90",
       "client_entry_id": null,
       "updated_at": null,
       "updated_by": null,
       "deleted_at": null,
       "deleted_by": null,
       "employee": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "corrector": null,
       "task": {
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "task_number": "TSK-0000011",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "task_number": "TSK-0000010",
         "task_title": "Coke invoice export",
         "status": "In_Progress",
         "client": {
-          "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+          "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
           "client_code": "COKE",
           "client_name": "Coke"
         },
         "project": {
-          "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+          "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
           "project_code": "COKE-ERP",
           "project_name": "Coke ERP"
         },
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
         }
       }
@@ -862,7 +864,7 @@ Response 200
     "total_hours": 7.5,
     "rows": [
       {
-        "key": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "key": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "label": "John",
         "hours": 7.5,
         "entries": 2,
@@ -884,13 +886,13 @@ Response 200
 
 ## POST /tasks/{id}/dependencies
 
-`POST /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/dependencies`
+`POST /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/dependencies`
 
 Request
 
 ```json
 {
-  "dependency_team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+  "dependency_team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
   "dependency_description": "Enable the invoice endpoint in X3",
   "reason": "Only the X3 team has access",
   "due_date": "2026-12-26"
@@ -902,52 +904,52 @@ Response 201
 ```json
 {
   "data": {
-    "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
-    "main_task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "dependency_team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+    "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
+    "main_task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "dependency_team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
     "allocated_employee_id": null,
     "dependency_description": "Enable the invoice endpoint in X3",
     "status": "Assigned",
-    "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_at": "2026-12-23T03:13:26.936Z",
+    "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_at": "2026-12-23T07:59:34.057Z",
     "due_date": "2026-12-26T00:00:00.000Z",
     "completed_at": null,
-    "created_at": "2026-12-23T03:13:26.936Z",
-    "updated_at": "2026-12-23T03:13:26.936Z",
+    "created_at": "2026-12-23T07:59:34.057Z",
+    "updated_at": "2026-12-23T07:59:34.057Z",
     "reason": "Only the X3 team has access",
     "acknowledged_at": null,
     "acknowledged_by": null,
     "main_task": {
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "task_number": "TSK-0000011",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "task_number": "TSK-0000010",
       "task_title": "Coke invoice export",
       "status": "In_Progress",
       "priority": "High",
       "due_date": "2026-12-22T00:00:00.000Z",
-      "created_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-      "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "created_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+      "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "client": {
-        "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+        "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
         "client_code": "COKE",
         "client_name": "Coke"
       },
       "team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       }
     },
     "allocated_employee": null,
     "assigner": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "acknowledger": null,
     "dependency_team": {
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
       "team_name": "X3",
-      "team_lead_employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed"
+      "team_lead_employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc"
     },
     "is_overdue": false,
     "awaiting_allocation": true,
@@ -958,7 +960,7 @@ Response 201
 
 ## POST /dependencies/{id}/status
 
-`POST /api/v1/dependencies/d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c/status`
+`POST /api/v1/dependencies/8e0790f7-2cae-4207-8e2f-4523b7a5a464/status`
 
 Request
 
@@ -973,57 +975,57 @@ Response 200
 ```json
 {
   "data": {
-    "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
-    "main_task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "dependency_team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+    "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
+    "main_task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "dependency_team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
     "allocated_employee_id": null,
     "dependency_description": "Enable the invoice endpoint in X3",
     "status": "Acknowledged",
-    "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_at": "2026-12-23T03:13:26.936Z",
+    "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_at": "2026-12-23T07:59:34.057Z",
     "due_date": "2026-12-26T00:00:00.000Z",
     "completed_at": null,
-    "created_at": "2026-12-23T03:13:26.936Z",
-    "updated_at": "2026-12-23T03:13:26.962Z",
+    "created_at": "2026-12-23T07:59:34.057Z",
+    "updated_at": "2026-12-23T07:59:34.081Z",
     "reason": "Only the X3 team has access",
-    "acknowledged_at": "2026-12-23T03:13:26.962Z",
-    "acknowledged_by": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+    "acknowledged_at": "2026-12-23T07:59:34.081Z",
+    "acknowledged_by": "723b30f0-d258-4db5-982f-e9b397f6eecc",
     "main_task": {
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "task_number": "TSK-0000011",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "task_number": "TSK-0000010",
       "task_title": "Coke invoice export",
       "status": "In_Progress",
       "priority": "High",
       "due_date": "2026-12-22T00:00:00.000Z",
-      "created_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-      "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "created_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+      "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "client": {
-        "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+        "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
         "client_code": "COKE",
         "client_name": "Coke"
       },
       "team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       }
     },
     "allocated_employee": null,
     "assigner": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "acknowledger": {
-      "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+      "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
       "employee_name": "X3 Lead",
       "employee_code": "T0006",
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
     },
     "dependency_team": {
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
       "team_name": "X3",
-      "team_lead_employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed"
+      "team_lead_employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc"
     },
     "is_overdue": false,
     "awaiting_allocation": true
@@ -1033,13 +1035,13 @@ Response 200
 
 ## POST /dependencies/{id}/accept
 
-`POST /api/v1/dependencies/d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c/accept`
+`POST /api/v1/dependencies/8e0790f7-2cae-4207-8e2f-4523b7a5a464/accept`
 
 Request
 
 ```json
 {
-  "allocated_employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d"
+  "allocated_employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed"
 }
 ```
 
@@ -1048,62 +1050,62 @@ Response 200
 ```json
 {
   "data": {
-    "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
-    "main_task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "dependency_team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
-    "allocated_employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+    "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
+    "main_task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "dependency_team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
+    "allocated_employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
     "dependency_description": "Enable the invoice endpoint in X3",
     "status": "Acknowledged",
-    "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_at": "2026-12-23T03:13:26.936Z",
+    "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_at": "2026-12-23T07:59:34.057Z",
     "due_date": "2026-12-26T00:00:00.000Z",
     "completed_at": null,
-    "created_at": "2026-12-23T03:13:26.936Z",
-    "updated_at": "2026-12-23T03:13:26.983Z",
+    "created_at": "2026-12-23T07:59:34.057Z",
+    "updated_at": "2026-12-23T07:59:34.101Z",
     "reason": "Only the X3 team has access",
-    "acknowledged_at": "2026-12-23T03:13:26.962Z",
-    "acknowledged_by": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+    "acknowledged_at": "2026-12-23T07:59:34.081Z",
+    "acknowledged_by": "723b30f0-d258-4db5-982f-e9b397f6eecc",
     "main_task": {
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "task_number": "TSK-0000011",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "task_number": "TSK-0000010",
       "task_title": "Coke invoice export",
       "status": "In_Progress",
       "priority": "High",
       "due_date": "2026-12-22T00:00:00.000Z",
-      "created_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-      "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "created_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+      "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "client": {
-        "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+        "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
         "client_code": "COKE",
         "client_name": "Coke"
       },
       "team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       }
     },
     "allocated_employee": {
-      "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+      "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
       "employee_name": "Paul",
       "employee_code": "T0008",
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
     },
     "assigner": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "acknowledger": {
-      "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+      "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
       "employee_name": "X3 Lead",
       "employee_code": "T0006",
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
     },
     "dependency_team": {
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
       "team_name": "X3",
-      "team_lead_employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed"
+      "team_lead_employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc"
     },
     "is_overdue": false,
     "awaiting_allocation": false
@@ -1121,62 +1123,62 @@ Response 200
 {
   "data": [
     {
-      "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
-      "main_task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "dependency_team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
-      "allocated_employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+      "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
+      "main_task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "dependency_team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
+      "allocated_employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
       "dependency_description": "Enable the invoice endpoint in X3",
       "status": "Acknowledged",
-      "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-      "assigned_at": "2026-12-23T03:13:26.936Z",
+      "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+      "assigned_at": "2026-12-23T07:59:34.057Z",
       "due_date": "2026-12-26T00:00:00.000Z",
       "completed_at": null,
-      "created_at": "2026-12-23T03:13:26.936Z",
-      "updated_at": "2026-12-23T03:13:26.983Z",
+      "created_at": "2026-12-23T07:59:34.057Z",
+      "updated_at": "2026-12-23T07:59:34.101Z",
       "reason": "Only the X3 team has access",
-      "acknowledged_at": "2026-12-23T03:13:26.962Z",
-      "acknowledged_by": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+      "acknowledged_at": "2026-12-23T07:59:34.081Z",
+      "acknowledged_by": "723b30f0-d258-4db5-982f-e9b397f6eecc",
       "main_task": {
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "task_number": "TSK-0000011",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "task_number": "TSK-0000010",
         "task_title": "Coke invoice export",
         "status": "In_Progress",
         "priority": "High",
         "due_date": "2026-12-22T00:00:00.000Z",
-        "created_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "created_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "client": {
-          "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+          "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
           "client_code": "COKE",
           "client_name": "Coke"
         },
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
         }
       },
       "allocated_employee": {
-        "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+        "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
         "employee_name": "Paul",
         "employee_code": "T0008",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       },
       "assigner": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "acknowledger": {
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "employee_name": "X3 Lead",
         "employee_code": "T0006",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       },
       "dependency_team": {
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
         "team_name": "X3",
-        "team_lead_employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed"
+        "team_lead_employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc"
       },
       "is_overdue": false,
       "awaiting_allocation": false
@@ -1193,7 +1195,7 @@ Response 200
 
 ## POST /tasks/{id}/comments
 
-`POST /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/comments`
+`POST /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/comments`
 
 Request
 
@@ -1201,7 +1203,7 @@ Request
 {
   "comment_text": "Can you check the VAT rounding?",
   "mentions": [
-    "2edd9ba0-60d9-4a3d-924c-77d82530c380"
+    "03e0ac28-c467-45c5-be21-3e5f7b887ac5"
   ]
 }
 ```
@@ -1211,28 +1213,28 @@ Response 201
 ```json
 {
   "data": {
-    "comment_id": "41029fc0-9547-4fce-af4e-d2404a64b91a",
-    "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
+    "comment_id": "d3976a50-14e3-45e7-861c-efdcf8ff6a7c",
+    "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
     "parent_comment_id": null,
-    "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+    "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
     "comment_text": "Can you check the VAT rounding?",
-    "created_at": "2026-12-23T03:13:27.016Z",
+    "created_at": "2026-12-23T07:59:34.130Z",
     "edited_at": null,
     "deleted_at": null,
     "author": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "is_deleted": false,
     "is_edited": false,
     "mentions": [
       {
-        "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
         "employee_name": "FS Lead",
         "employee_code": "T0005",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       }
     ],
     "permissions": {
@@ -1245,7 +1247,7 @@ Response 201
 
 ## GET /tasks/{id}/comments
 
-`GET /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/comments`
+`GET /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/comments`
 
 Response 200
 
@@ -1253,28 +1255,28 @@ Response 200
 {
   "data": [
     {
-      "comment_id": "41029fc0-9547-4fce-af4e-d2404a64b91a",
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
+      "comment_id": "d3976a50-14e3-45e7-861c-efdcf8ff6a7c",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
       "parent_comment_id": null,
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "comment_text": "Can you check the VAT rounding?",
-      "created_at": "2026-12-23T03:13:27.016Z",
+      "created_at": "2026-12-23T07:59:34.130Z",
       "edited_at": null,
       "deleted_at": null,
       "author": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "is_deleted": false,
       "is_edited": false,
       "mentions": [
         {
-          "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+          "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
           "employee_name": "FS Lead",
           "employee_code": "T0005",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         }
       ],
       "permissions": {
@@ -1283,19 +1285,19 @@ Response 200
       },
       "replies": [
         {
-          "comment_id": "e9fdd7f9-d000-4112-b08a-dd7816c3331a",
-          "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-          "parent_comment_id": "41029fc0-9547-4fce-af4e-d2404a64b91a",
-          "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+          "comment_id": "67af0168-701c-4f16-ad73-c4e3d5205db7",
+          "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+          "parent_comment_id": "d3976a50-14e3-45e7-861c-efdcf8ff6a7c",
+          "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
           "comment_text": "Looks right to me",
-          "created_at": "2026-12-23T03:13:27.031Z",
+          "created_at": "2026-12-23T07:59:34.142Z",
           "edited_at": null,
           "deleted_at": null,
           "author": {
-            "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+            "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
             "employee_name": "FS Lead",
             "employee_code": "T0005",
-            "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+            "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
           },
           "is_deleted": false,
           "is_edited": false,
@@ -1319,7 +1321,7 @@ Response 200
 
 ## GET /tasks/{id}/mentionable
 
-`GET /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/mentionable?q=lead`
+`GET /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/mentionable?q=lead`
 
 Response 200
 
@@ -1327,22 +1329,22 @@ Response 200
 {
   "data": [
     {
-      "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+      "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
       "employee_name": "FS Lead",
       "employee_code": "T0005",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       }
     },
     {
-      "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+      "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
       "employee_name": "X3 Lead",
       "employee_code": "T0006",
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
       "team": {
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
         "team_name": "X3"
       }
     }
@@ -1425,24 +1427,24 @@ Response 200
 
 ## POST /tasks/{id}/claim
 
-`POST /api/v1/tasks/8f5db956-5422-46ec-8e68-b7d6521abe50/claim`
+`POST /api/v1/tasks/af36c952-00c1-4e38-ac4b-7078032563ff/claim`
 
 Response 200
 
 ```json
 {
   "data": {
-    "task_id": "8f5db956-5422-46ec-8e68-b7d6521abe50",
-    "task_number": "TSK-0000012",
+    "task_id": "af36c952-00c1-4e38-ac4b-7078032563ff",
+    "task_number": "TSK-0000011",
     "client_id": null,
     "project_id": null,
     "task_title": "Update the user guide",
     "task_description": null,
     "task_category": "Other",
-    "created_by": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
-    "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+    "created_by": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
+    "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
     "task_date": "2026-12-23T00:00:00.000Z",
     "due_date": null,
     "priority": "Medium",
@@ -1460,28 +1462,28 @@ Response 200
     "legacy_visible": null,
     "legacy_constant": null,
     "legacy_reason": null,
-    "created_at": "2026-12-23T03:13:26.783Z",
-    "updated_at": "2026-12-23T03:13:27.116Z",
+    "created_at": "2026-12-23T07:59:33.915Z",
+    "updated_at": "2026-12-23T07:59:34.221Z",
     "deleted_at": null,
     "reviewer_id": null,
     "planning": null,
     "client": null,
     "project": null,
     "team": {
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "team_name": "Full Stack"
     },
     "creator": {
-      "employee_id": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
+      "employee_id": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
       "employee_name": "Manager",
       "employee_code": "T0003",
       "team_id": null
     },
     "assignee": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "reviewer": null,
     "_count": {
@@ -1492,37 +1494,37 @@ Response 200
       "task_comments": 0
     },
     "assigner": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "tester": null,
     "closer": null,
     "task_assignments": [
       {
-        "task_assignment_id": "5a143b06-6ebd-4b92-9a29-2c653583c255",
-        "task_id": "8f5db956-5422-46ec-8e68-b7d6521abe50",
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
-        "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "assigned_at": "2026-12-23T03:13:27.122Z",
+        "task_assignment_id": "1d7eb0b7-17dd-46e2-b45a-9dd3edba20a4",
+        "task_id": "af36c952-00c1-4e38-ac4b-7078032563ff",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+        "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "assigned_at": "2026-12-23T07:59:34.226Z",
         "unassigned_at": null,
         "assignment_note": "Claimed from the team queue",
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "assigner": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
         }
       }
@@ -1540,7 +1542,7 @@ Response 200
     "participants": {
       "teams": [
         {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack",
           "roles": [
             "owner"
@@ -1549,16 +1551,16 @@ Response 200
       ],
       "employees": [
         {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "roles": [
             "owner"
           ]
         },
         {
-          "employee_id": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
+          "employee_id": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
           "employee_name": "Manager",
           "employee_code": "T0003",
           "team_id": null,
@@ -1578,6 +1580,8 @@ Response 200
       "can_verify": false,
       "can_claim": false,
       "can_transfer": true,
+      "can_assign_others": false,
+      "can_transfer_to_employee": false,
       "can_set_reviewer": false,
       "can_plan": true,
       "can_raise_dependency": true,
@@ -1606,15 +1610,15 @@ Response 200
 
 ## POST /tasks/{id}/transfer
 
-`POST /api/v1/tasks/8f5db956-5422-46ec-8e68-b7d6521abe50/transfer`
+`POST /api/v1/tasks/af36c952-00c1-4e38-ac4b-7078032563ff/transfer`
 
 Request
 
 ```json
 {
-  "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+  "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
   "reason": "The guide is about X3 screens",
-  "assigned_to": "1955d6f0-e12d-43b2-be1d-516d9839dc0d"
+  "assigned_to": "91eb5587-48ed-4d1c-b396-21e811dae2ed"
 }
 ```
 
@@ -1623,17 +1627,17 @@ Response 200
 ```json
 {
   "data": {
-    "task_id": "8f5db956-5422-46ec-8e68-b7d6521abe50",
-    "task_number": "TSK-0000012",
+    "task_id": "af36c952-00c1-4e38-ac4b-7078032563ff",
+    "task_number": "TSK-0000011",
     "client_id": null,
     "project_id": null,
     "task_title": "Update the user guide",
     "task_description": null,
     "task_category": "Other",
-    "created_by": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
-    "assigned_to": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
-    "assigned_by": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
-    "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+    "created_by": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
+    "assigned_to": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
+    "assigned_by": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
+    "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
     "task_date": "2026-12-23T00:00:00.000Z",
     "due_date": null,
     "priority": "Medium",
@@ -1651,28 +1655,28 @@ Response 200
     "legacy_visible": null,
     "legacy_constant": null,
     "legacy_reason": null,
-    "created_at": "2026-12-23T03:13:26.783Z",
-    "updated_at": "2026-12-23T03:13:27.150Z",
+    "created_at": "2026-12-23T07:59:33.915Z",
+    "updated_at": "2026-12-23T07:59:34.251Z",
     "deleted_at": null,
     "reviewer_id": null,
     "planning": null,
     "client": null,
     "project": null,
     "team": {
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
       "team_name": "X3"
     },
     "creator": {
-      "employee_id": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
+      "employee_id": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
       "employee_name": "Manager",
       "employee_code": "T0003",
       "team_id": null
     },
     "assignee": {
-      "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+      "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
       "employee_name": "Paul",
       "employee_code": "T0008",
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
     },
     "reviewer": null,
     "_count": {
@@ -1683,7 +1687,7 @@ Response 200
       "task_comments": 0
     },
     "assigner": {
-      "employee_id": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
+      "employee_id": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
       "employee_name": "Manager",
       "employee_code": "T0003",
       "team_id": null
@@ -1692,28 +1696,28 @@ Response 200
     "closer": null,
     "task_assignments": [
       {
-        "task_assignment_id": "2fd0cfb5-08f0-49a3-a715-e4c4066c7638",
-        "task_id": "8f5db956-5422-46ec-8e68-b7d6521abe50",
-        "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
-        "assigned_by": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
-        "assigned_at": "2026-12-23T03:13:27.156Z",
+        "task_assignment_id": "0c9f32fd-29c2-4091-9693-69f16ba5be21",
+        "task_id": "af36c952-00c1-4e38-ac4b-7078032563ff",
+        "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
+        "assigned_by": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
+        "assigned_at": "2026-12-23T07:59:34.257Z",
         "unassigned_at": null,
         "assignment_note": "Transfer: The guide is about X3 screens",
         "employee": {
-          "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+          "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
           "employee_name": "Paul",
           "employee_code": "T0008",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         },
         "assigner": {
-          "employee_id": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
+          "employee_id": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
           "employee_name": "Manager",
           "employee_code": "T0003",
           "team_id": null
         },
         "team": {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3"
         }
       }
@@ -1731,7 +1735,7 @@ Response 200
     "participants": {
       "teams": [
         {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3",
           "roles": [
             "owner"
@@ -1740,16 +1744,16 @@ Response 200
       ],
       "employees": [
         {
-          "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+          "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
           "employee_name": "Paul",
           "employee_code": "T0008",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "roles": [
             "owner"
           ]
         },
         {
-          "employee_id": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
+          "employee_id": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
           "employee_name": "Manager",
           "employee_code": "T0003",
           "team_id": null,
@@ -1769,6 +1773,8 @@ Response 200
       "can_verify": false,
       "can_claim": false,
       "can_transfer": true,
+      "can_assign_others": true,
+      "can_transfer_to_employee": true,
       "can_set_reviewer": true,
       "can_plan": true,
       "can_raise_dependency": true,
@@ -1797,7 +1803,7 @@ Response 200
 
 ## GET /tasks/{id}/transfers
 
-`GET /api/v1/tasks/8f5db956-5422-46ec-8e68-b7d6521abe50/transfers`
+`GET /api/v1/tasks/af36c952-00c1-4e38-ac4b-7078032563ff/transfers`
 
 Response 200
 
@@ -1805,37 +1811,37 @@ Response 200
 {
   "data": [
     {
-      "transfer_id": "bfd6faaa-f215-4819-b930-f125f47e947f",
-      "task_id": "8f5db956-5422-46ec-8e68-b7d6521abe50",
-      "from_team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
-      "to_team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
-      "from_employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-      "to_employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+      "transfer_id": "6546b3d9-c7e6-4cbf-9ad4-2375349bb1c6",
+      "task_id": "af36c952-00c1-4e38-ac4b-7078032563ff",
+      "from_team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+      "to_team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
+      "from_employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+      "to_employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
       "reason": "The guide is about X3 screens",
-      "transferred_by": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
-      "transferred_at": "2026-12-23T03:13:27.158Z",
+      "transferred_by": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
+      "transferred_at": "2026-12-23T07:59:34.259Z",
       "from_team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       },
       "to_team": {
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
         "team_name": "X3"
       },
       "from_employee": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "to_employee": {
-        "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+        "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
         "employee_name": "Paul",
         "employee_code": "T0008",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       },
       "transferrer": {
-        "employee_id": "91e35e33-84d4-4829-9d11-74d7197cd1b2",
+        "employee_id": "e845820f-d732-4019-ba0e-a4e77c0fd35d",
         "employee_name": "Manager",
         "employee_code": "T0003",
         "team_id": null
@@ -1854,7 +1860,7 @@ Request
 ```json
 {
   "type": "daily_update",
-  "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+  "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
   "message": "Please close your day before 19:00"
 }
 ```
@@ -1871,20 +1877,20 @@ Response 200
     "sent": [
       {
         "employee": {
-          "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+          "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
           "employee_name": "FS Lead",
           "employee_code": "T0005",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "title": "Reminder: daily update for 2026-12-23",
         "message": "Please close your day before 19:00\n\nYour daily update has not been submitted yet."
       },
       {
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "title": "Reminder: daily update for 2026-12-23",
         "message": "Please close your day before 19:00\n\nYou have logged work but not submitted your day yet."
@@ -1905,46 +1911,46 @@ Response 200
 {
   "data": [
     {
-      "reminder_id": "8641d565-e194-4cb5-81ae-9a2b1b523d6e",
+      "reminder_id": "1864ba8f-e723-4141-83cb-6c47d2b4804d",
       "reminder_type": "daily_update",
-      "recipient_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+      "recipient_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
       "entity_type": "daily_submission",
       "entity_id": null,
       "reminder_date": "2026-12-23T00:00:00.000Z",
       "message": "Please close your day before 19:00\n\nYour daily update has not been submitted yet.",
-      "sent_by": "0aaa50bd-22ee-40b4-957e-d88986e2aa36",
-      "sent_at": "2026-12-23T03:13:27.219Z",
+      "sent_by": "688c6f5d-3fc9-46cc-8820-ea6fc1e4dd08",
+      "sent_at": "2026-12-23T07:59:34.314Z",
       "recipient": {
-        "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
         "employee_name": "FS Lead",
         "employee_code": "T0005",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "sender": {
-        "employee_id": "0aaa50bd-22ee-40b4-957e-d88986e2aa36",
+        "employee_id": "688c6f5d-3fc9-46cc-8820-ea6fc1e4dd08",
         "employee_name": "Sam",
         "employee_code": null,
         "team_id": null
       }
     },
     {
-      "reminder_id": "bf75515e-1ee8-49ae-bb05-b43d47583ae9",
+      "reminder_id": "3a75323b-d4f5-4b1c-8990-ba229102ee2c",
       "reminder_type": "daily_update",
-      "recipient_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "recipient_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "entity_type": "daily_submission",
       "entity_id": null,
       "reminder_date": "2026-12-23T00:00:00.000Z",
       "message": "Please close your day before 19:00\n\nYou have logged work but not submitted your day yet.",
-      "sent_by": "0aaa50bd-22ee-40b4-957e-d88986e2aa36",
-      "sent_at": "2026-12-23T03:13:27.219Z",
+      "sent_by": "688c6f5d-3fc9-46cc-8820-ea6fc1e4dd08",
+      "sent_at": "2026-12-23T07:59:34.314Z",
       "recipient": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "sender": {
-        "employee_id": "0aaa50bd-22ee-40b4-957e-d88986e2aa36",
+        "employee_id": "688c6f5d-3fc9-46cc-8820-ea6fc1e4dd08",
         "employee_name": "Sam",
         "employee_code": null,
         "team_id": null
@@ -1962,7 +1968,7 @@ Response 200
 
 ## POST /tasks/{id}/escalate
 
-`POST /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/escalate`
+`POST /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/escalate`
 
 Request
 
@@ -1977,14 +1983,14 @@ Response 200
 ```json
 {
   "data": {
-    "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "task_number": "TSK-0000011",
+    "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "task_number": "TSK-0000010",
     "notified": [
       {
-        "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
         "employee_name": "FS Lead",
         "employee_code": "T0005",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       }
     ]
   }
@@ -2000,7 +2006,7 @@ Request
 ```json
 {
   "entry_type": "Leave",
-  "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+  "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
   "date_from": "2026-12-28",
   "date_to": "2026-12-30",
   "title": "Annual leave"
@@ -2012,25 +2018,25 @@ Response 201
 ```json
 {
   "data": {
-    "calendar_id": "d99ddeb7-49e4-4b7b-8718-c07370eb50b9",
+    "calendar_id": "628bd5f1-5d3c-44e2-9e8a-d10ef3008d69",
     "entry_type": "Leave",
-    "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+    "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
     "date_from": "2026-12-28T00:00:00.000Z",
     "date_to": "2026-12-30T00:00:00.000Z",
     "title": "Annual leave",
-    "created_by": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
-    "created_at": "2026-12-23T03:13:27.258Z",
+    "created_by": "723b30f0-d258-4db5-982f-e9b397f6eecc",
+    "created_at": "2026-12-23T07:59:34.350Z",
     "employee": {
-      "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+      "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
       "employee_name": "Paul",
       "employee_code": "T0008",
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
     },
     "creator": {
-      "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+      "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
       "employee_name": "X3 Lead",
       "employee_code": "T0006",
-      "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+      "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
     }
   }
 }
@@ -2046,25 +2052,25 @@ Response 200
 {
   "data": [
     {
-      "calendar_id": "d99ddeb7-49e4-4b7b-8718-c07370eb50b9",
+      "calendar_id": "628bd5f1-5d3c-44e2-9e8a-d10ef3008d69",
       "entry_type": "Leave",
-      "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+      "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
       "date_from": "2026-12-28T00:00:00.000Z",
       "date_to": "2026-12-30T00:00:00.000Z",
       "title": "Annual leave",
-      "created_by": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
-      "created_at": "2026-12-23T03:13:27.258Z",
+      "created_by": "723b30f0-d258-4db5-982f-e9b397f6eecc",
+      "created_at": "2026-12-23T07:59:34.350Z",
       "employee": {
-        "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+        "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
         "employee_name": "Paul",
         "employee_code": "T0008",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       },
       "creator": {
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "employee_name": "X3 Lead",
         "employee_code": "T0006",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       }
     }
   ],
@@ -2082,7 +2088,7 @@ Response 200
 
 ## POST /tasks/{id}/status
 
-`POST /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/status`
+`POST /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/status`
 
 Request
 
@@ -2098,17 +2104,17 @@ Response 200
 ```json
 {
   "data": {
-    "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "task_number": "TSK-0000011",
-    "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
-    "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+    "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "task_number": "TSK-0000010",
+    "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
+    "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
     "task_title": "Coke invoice export",
     "task_description": "Invoices from X3 must reach the portal",
     "task_category": "Other",
-    "created_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+    "created_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
     "task_date": "2026-12-17T00:00:00.000Z",
     "due_date": "2026-12-22T00:00:00.000Z",
     "priority": "High",
@@ -2126,48 +2132,48 @@ Response 200
     "legacy_visible": null,
     "legacy_constant": null,
     "legacy_reason": null,
-    "created_at": "2026-12-23T03:13:26.747Z",
-    "updated_at": "2026-12-23T03:13:27.275Z",
+    "created_at": "2026-12-23T07:59:33.881Z",
+    "updated_at": "2026-12-23T07:59:34.365Z",
     "deleted_at": null,
-    "reviewer_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+    "reviewer_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
     "planning": {
       "estimated_hours": 16,
       "remaining_hours": 6,
       "expected_completion_date": null,
       "next_action": "Handle credit notes",
-      "updated_at": "2026-12-23T03:13:26.839Z"
+      "updated_at": "2026-12-23T07:59:33.966Z"
     },
     "client": {
-      "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+      "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
       "client_code": "COKE",
       "client_name": "Coke"
     },
     "project": {
-      "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+      "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
       "project_code": "COKE-ERP",
       "project_name": "Coke ERP"
     },
     "team": {
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "team_name": "Full Stack"
     },
     "creator": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "assignee": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "reviewer": {
-      "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+      "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
       "employee_name": "FS Lead",
       "employee_code": "T0005",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "_count": {
       "task_dependencies": 1,
@@ -2177,74 +2183,74 @@ Response 200
       "task_comments": 2
     },
     "assigner": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "tester": null,
     "closer": null,
     "task_assignments": [
       {
-        "task_assignment_id": "87392a42-2781-4f49-b1e4-7e8ea7d1c6e2",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
-        "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "assigned_at": "2026-12-23T03:13:26.751Z",
+        "task_assignment_id": "9aee6cf7-9bcf-4141-ae68-e36bfdaecd1c",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+        "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "assigned_at": "2026-12-23T07:59:33.883Z",
         "unassigned_at": null,
         "assignment_note": null,
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "assigner": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
         }
       }
     ],
     "task_dependencies": [
       {
-        "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
-        "main_task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "dependency_team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
-        "allocated_employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+        "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
+        "main_task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "dependency_team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
+        "allocated_employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
         "dependency_description": "Enable the invoice endpoint in X3",
         "status": "Acknowledged",
-        "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "assigned_at": "2026-12-23T03:13:26.936Z",
+        "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "assigned_at": "2026-12-23T07:59:34.057Z",
         "due_date": "2026-12-26T00:00:00.000Z",
         "completed_at": null,
-        "created_at": "2026-12-23T03:13:26.936Z",
-        "updated_at": "2026-12-23T03:13:26.983Z",
+        "created_at": "2026-12-23T07:59:34.057Z",
+        "updated_at": "2026-12-23T07:59:34.101Z",
         "reason": "Only the X3 team has access",
-        "acknowledged_at": "2026-12-23T03:13:26.962Z",
-        "acknowledged_by": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "acknowledged_at": "2026-12-23T07:59:34.081Z",
+        "acknowledged_by": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "allocated_employee": {
-          "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+          "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
           "employee_name": "Paul",
           "employee_code": "T0008",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         },
         "assigner": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "dependency_team": {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3",
-          "team_lead_employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed"
+          "team_lead_employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc"
         }
       }
     ],
@@ -2254,14 +2260,14 @@ Response 200
     "completed_at": null,
     "overdue_days": 1,
     "latest_update": {
-      "task_update_id": "8b626a65-d7f7-45ec-b5f9-7385793d0cde",
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+      "task_update_id": "3e7fada7-af47-462e-b5d7-9b81201c1eb0",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
       "update_text": "Dependency on X3 allocated to Paul",
       "progress_percentage": null,
       "hours_spent": null,
       "update_source": "Manual",
-      "created_at": "2026-12-23T03:13:26.993Z",
+      "created_at": "2026-12-23T07:59:34.109Z",
       "work_date": "2026-12-23T00:00:00.000Z",
       "entry_type": "System",
       "blockers": null,
@@ -2273,24 +2279,24 @@ Response 200
       "deleted_at": null,
       "deleted_by": null,
       "employee": {
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "employee_name": "X3 Lead",
         "employee_code": "T0006",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       }
     },
     "days_since_last_update": 0,
     "expected_completion_date": "2026-12-22T00:00:00.000Z",
     "recent_updates": [
       {
-        "task_update_id": "8b626a65-d7f7-45ec-b5f9-7385793d0cde",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "task_update_id": "3e7fada7-af47-462e-b5d7-9b81201c1eb0",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "update_text": "Dependency on X3 allocated to Paul",
         "progress_percentage": null,
         "hours_spent": null,
         "update_source": "Manual",
-        "created_at": "2026-12-23T03:13:26.993Z",
+        "created_at": "2026-12-23T07:59:34.109Z",
         "work_date": "2026-12-23T00:00:00.000Z",
         "entry_type": "System",
         "blockers": null,
@@ -2302,21 +2308,21 @@ Response 200
         "deleted_at": null,
         "deleted_by": null,
         "employee": {
-          "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+          "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
           "employee_name": "X3 Lead",
           "employee_code": "T0006",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         }
       },
       {
-        "task_update_id": "f8ff76e9-01c9-43dc-b2ee-2565f128e4e0",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "task_update_id": "e8f6a442-cbfe-435a-8a5c-6481809db908",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "update_text": "Dependency on X3: Assigned → Acknowledged",
         "progress_percentage": null,
         "hours_spent": null,
         "update_source": "Manual",
-        "created_at": "2026-12-23T03:13:26.967Z",
+        "created_at": "2026-12-23T07:59:34.087Z",
         "work_date": "2026-12-23T00:00:00.000Z",
         "entry_type": "System",
         "blockers": null,
@@ -2328,24 +2334,24 @@ Response 200
         "deleted_at": null,
         "deleted_by": null,
         "employee": {
-          "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+          "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
           "employee_name": "X3 Lead",
           "employee_code": "T0006",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         }
       }
     ],
     "participants": {
       "teams": [
         {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack",
           "roles": [
             "owner"
           ]
         },
         {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3",
           "roles": [
             "dependency"
@@ -2354,19 +2360,19 @@ Response 200
       ],
       "employees": [
         {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "roles": [
             "owner"
           ]
         },
         {
-          "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+          "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
           "employee_name": "FS Lead",
           "employee_code": "T0005",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "roles": [
             "reviewer"
           ]
@@ -2383,6 +2389,8 @@ Response 200
       "can_verify": true,
       "can_claim": false,
       "can_transfer": true,
+      "can_assign_others": false,
+      "can_transfer_to_employee": false,
       "can_set_reviewer": true,
       "can_plan": true,
       "can_raise_dependency": true,
@@ -2411,24 +2419,24 @@ Response 200
 
 ## GET /tasks/{id}
 
-`GET /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387`
+`GET /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc`
 
 Response 200
 
 ```json
 {
   "data": {
-    "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-    "task_number": "TSK-0000011",
-    "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
-    "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+    "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+    "task_number": "TSK-0000010",
+    "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
+    "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
     "task_title": "Coke invoice export",
     "task_description": "Invoices from X3 must reach the portal",
     "task_category": "Other",
-    "created_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-    "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+    "created_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
     "task_date": "2026-12-17T00:00:00.000Z",
     "due_date": "2026-12-22T00:00:00.000Z",
     "priority": "High",
@@ -2446,48 +2454,48 @@ Response 200
     "legacy_visible": null,
     "legacy_constant": null,
     "legacy_reason": null,
-    "created_at": "2026-12-23T03:13:26.747Z",
-    "updated_at": "2026-12-23T03:13:27.275Z",
+    "created_at": "2026-12-23T07:59:33.881Z",
+    "updated_at": "2026-12-23T07:59:34.365Z",
     "deleted_at": null,
-    "reviewer_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+    "reviewer_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
     "planning": {
       "estimated_hours": 16,
       "remaining_hours": 6,
       "expected_completion_date": null,
       "next_action": "Handle credit notes",
-      "updated_at": "2026-12-23T03:13:26.839Z"
+      "updated_at": "2026-12-23T07:59:33.966Z"
     },
     "client": {
-      "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+      "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
       "client_code": "COKE",
       "client_name": "Coke"
     },
     "project": {
-      "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+      "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
       "project_code": "COKE-ERP",
       "project_name": "Coke ERP"
     },
     "team": {
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "team_name": "Full Stack"
     },
     "creator": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "assignee": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "reviewer": {
-      "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+      "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
       "employee_name": "FS Lead",
       "employee_code": "T0005",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "_count": {
       "task_dependencies": 1,
@@ -2497,74 +2505,74 @@ Response 200
       "task_comments": 2
     },
     "assigner": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "tester": null,
     "closer": null,
     "task_assignments": [
       {
-        "task_assignment_id": "87392a42-2781-4f49-b1e4-7e8ea7d1c6e2",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
-        "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "assigned_at": "2026-12-23T03:13:26.751Z",
+        "task_assignment_id": "9aee6cf7-9bcf-4141-ae68-e36bfdaecd1c",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+        "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "assigned_at": "2026-12-23T07:59:33.883Z",
         "unassigned_at": null,
         "assignment_note": null,
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "assigner": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
         }
       }
     ],
     "task_dependencies": [
       {
-        "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
-        "main_task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "dependency_team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
-        "allocated_employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+        "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
+        "main_task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "dependency_team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
+        "allocated_employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
         "dependency_description": "Enable the invoice endpoint in X3",
         "status": "Acknowledged",
-        "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-        "assigned_at": "2026-12-23T03:13:26.936Z",
+        "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "assigned_at": "2026-12-23T07:59:34.057Z",
         "due_date": "2026-12-26T00:00:00.000Z",
         "completed_at": null,
-        "created_at": "2026-12-23T03:13:26.936Z",
-        "updated_at": "2026-12-23T03:13:26.983Z",
+        "created_at": "2026-12-23T07:59:34.057Z",
+        "updated_at": "2026-12-23T07:59:34.101Z",
         "reason": "Only the X3 team has access",
-        "acknowledged_at": "2026-12-23T03:13:26.962Z",
-        "acknowledged_by": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "acknowledged_at": "2026-12-23T07:59:34.081Z",
+        "acknowledged_by": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "allocated_employee": {
-          "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+          "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
           "employee_name": "Paul",
           "employee_code": "T0008",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         },
         "assigner": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "dependency_team": {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3",
-          "team_lead_employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed"
+          "team_lead_employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc"
         }
       }
     ],
@@ -2574,14 +2582,14 @@ Response 200
     "completed_at": null,
     "overdue_days": 1,
     "latest_update": {
-      "task_update_id": "8b626a65-d7f7-45ec-b5f9-7385793d0cde",
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+      "task_update_id": "3e7fada7-af47-462e-b5d7-9b81201c1eb0",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
       "update_text": "Dependency on X3 allocated to Paul",
       "progress_percentage": null,
       "hours_spent": null,
       "update_source": "Manual",
-      "created_at": "2026-12-23T03:13:26.993Z",
+      "created_at": "2026-12-23T07:59:34.109Z",
       "work_date": "2026-12-23T00:00:00.000Z",
       "entry_type": "System",
       "blockers": null,
@@ -2593,24 +2601,24 @@ Response 200
       "deleted_at": null,
       "deleted_by": null,
       "employee": {
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "employee_name": "X3 Lead",
         "employee_code": "T0006",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       }
     },
     "days_since_last_update": 0,
     "expected_completion_date": "2026-12-22T00:00:00.000Z",
     "recent_updates": [
       {
-        "task_update_id": "8b626a65-d7f7-45ec-b5f9-7385793d0cde",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "task_update_id": "3e7fada7-af47-462e-b5d7-9b81201c1eb0",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "update_text": "Dependency on X3 allocated to Paul",
         "progress_percentage": null,
         "hours_spent": null,
         "update_source": "Manual",
-        "created_at": "2026-12-23T03:13:26.993Z",
+        "created_at": "2026-12-23T07:59:34.109Z",
         "work_date": "2026-12-23T00:00:00.000Z",
         "entry_type": "System",
         "blockers": null,
@@ -2622,21 +2630,21 @@ Response 200
         "deleted_at": null,
         "deleted_by": null,
         "employee": {
-          "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+          "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
           "employee_name": "X3 Lead",
           "employee_code": "T0006",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         }
       },
       {
-        "task_update_id": "f8ff76e9-01c9-43dc-b2ee-2565f128e4e0",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "task_update_id": "e8f6a442-cbfe-435a-8a5c-6481809db908",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "update_text": "Dependency on X3: Assigned → Acknowledged",
         "progress_percentage": null,
         "hours_spent": null,
         "update_source": "Manual",
-        "created_at": "2026-12-23T03:13:26.967Z",
+        "created_at": "2026-12-23T07:59:34.087Z",
         "work_date": "2026-12-23T00:00:00.000Z",
         "entry_type": "System",
         "blockers": null,
@@ -2648,24 +2656,24 @@ Response 200
         "deleted_at": null,
         "deleted_by": null,
         "employee": {
-          "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+          "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
           "employee_name": "X3 Lead",
           "employee_code": "T0006",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         }
       }
     ],
     "participants": {
       "teams": [
         {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack",
           "roles": [
             "owner"
           ]
         },
         {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3",
           "roles": [
             "dependency"
@@ -2674,19 +2682,19 @@ Response 200
       ],
       "employees": [
         {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "roles": [
             "owner"
           ]
         },
         {
-          "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+          "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
           "employee_name": "FS Lead",
           "employee_code": "T0005",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "roles": [
             "reviewer"
           ]
@@ -2703,6 +2711,8 @@ Response 200
       "can_verify": true,
       "can_claim": false,
       "can_transfer": true,
+      "can_assign_others": true,
+      "can_transfer_to_employee": true,
       "can_set_reviewer": true,
       "can_plan": true,
       "can_raise_dependency": true,
@@ -2739,17 +2749,17 @@ Response 200
 {
   "data": [
     {
-      "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-      "task_number": "TSK-0000011",
-      "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
-      "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+      "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+      "task_number": "TSK-0000010",
+      "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
+      "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
       "task_title": "Coke invoice export",
       "task_description": "Invoices from X3 must reach the portal",
       "task_category": "Other",
-      "created_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-      "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-      "assigned_by": "3698ccd1-18f6-42f9-8384-efaf00b79022",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "created_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+      "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+      "assigned_by": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "task_date": "2026-12-17T00:00:00.000Z",
       "due_date": "2026-12-22T00:00:00.000Z",
       "priority": "High",
@@ -2767,48 +2777,48 @@ Response 200
       "legacy_visible": null,
       "legacy_constant": null,
       "legacy_reason": null,
-      "created_at": "2026-12-23T03:13:26.747Z",
-      "updated_at": "2026-12-23T03:13:27.275Z",
+      "created_at": "2026-12-23T07:59:33.881Z",
+      "updated_at": "2026-12-23T07:59:34.365Z",
       "deleted_at": null,
-      "reviewer_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+      "reviewer_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
       "planning": {
         "estimated_hours": 16,
         "remaining_hours": 6,
         "expected_completion_date": null,
         "next_action": "Handle credit notes",
-        "updated_at": "2026-12-23T03:13:26.839Z"
+        "updated_at": "2026-12-23T07:59:33.966Z"
       },
       "client": {
-        "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+        "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
         "client_code": "COKE",
         "client_name": "Coke"
       },
       "project": {
-        "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+        "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
         "project_code": "COKE-ERP",
         "project_name": "Coke ERP"
       },
       "team": {
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack"
       },
       "creator": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "assignee": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "reviewer": {
-        "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
         "employee_name": "FS Lead",
         "employee_code": "T0005",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "_count": {
         "task_dependencies": 1,
@@ -2821,18 +2831,18 @@ Response 200
       "completed_at": null,
       "overdue_days": 1,
       "latest_update": {
-        "task_update_id": "8b626a65-d7f7-45ec-b5f9-7385793d0cde",
+        "task_update_id": "3e7fada7-af47-462e-b5d7-9b81201c1eb0",
         "update_text": "Dependency on X3 allocated to Paul",
         "progress_percentage": null,
         "hours_spent": null,
         "update_source": "Manual",
         "work_date": "2026-12-23T00:00:00.000Z",
-        "created_at": "2026-12-23T03:13:26.993Z",
+        "created_at": "2026-12-23T07:59:34.109Z",
         "employee": {
-          "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+          "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
           "employee_name": "X3 Lead",
           "employee_code": "T0006",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         }
       },
       "days_since_last_update": 0,
@@ -2847,6 +2857,8 @@ Response 200
         "can_verify": true,
         "can_claim": false,
         "can_transfer": true,
+        "can_assign_others": true,
+        "can_transfer_to_employee": true,
         "can_set_reviewer": true,
         "can_plan": true,
         "can_raise_dependency": true,
@@ -2877,7 +2889,7 @@ Response 200
 
 ## GET /tasks/{id}/timeline
 
-`GET /api/v1/tasks/2fe17fd6-1649-457b-8766-59bd84b01387/timeline?order=asc`
+`GET /api/v1/tasks/6e4981e8-4f41-4ac8-b960-a3884d55e4dc/timeline?order=asc`
 
 Response 200
 
@@ -2885,15 +2897,15 @@ Response 200
 {
   "data": [
     {
-      "id": "c54ca8d5-355d-4b9a-a8d4-cd783757a1ae",
+      "id": "e08cfdad-b307-4af3-a7ab-0262da4c038d",
       "type": "created",
       "event": "task_created",
-      "at": "2026-12-23T03:13:26.744Z",
+      "at": "2026-12-23T07:59:33.876Z",
       "actor": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "John created the task",
       "text": null,
@@ -2903,37 +2915,37 @@ Response 200
       }
     },
     {
-      "id": "87392a42-2781-4f49-b1e4-7e8ea7d1c6e2",
+      "id": "9aee6cf7-9bcf-4141-ae68-e36bfdaecd1c",
       "type": "assignment",
       "event": "assigned",
-      "at": "2026-12-23T03:13:26.751Z",
+      "at": "2026-12-23T07:59:33.883Z",
       "actor": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "John took the task",
       "text": null,
       "data": {
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         }
       }
     },
     {
-      "id": "8172de40-19a8-4a26-99ea-07da5decac9c",
+      "id": "cccaebe7-92be-471e-af91-bea0ed4117b4",
       "type": "status",
       "event": "status_changed",
-      "at": "2026-12-23T03:13:26.805Z",
+      "at": "2026-12-23T07:59:33.936Z",
       "actor": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "John moved the task from Assigned to In Progress",
       "text": "Progress update",
@@ -2943,15 +2955,15 @@ Response 200
       }
     },
     {
-      "id": "e618792a-cea4-4738-82fc-23b42910b212",
+      "id": "fbb3552a-2d24-4c84-8998-17fde4a8555f",
       "type": "work_log",
       "event": "work_logged",
-      "at": "2026-12-23T03:13:26.815Z",
+      "at": "2026-12-23T07:59:33.945Z",
       "actor": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "John logged work (5 h)",
       "text": "Mapping of invoice header and lines",
@@ -2966,15 +2978,15 @@ Response 200
       }
     },
     {
-      "id": "df242d25-3c8a-4251-ba3a-118f6a5ba015",
+      "id": "3b376025-3d73-4b19-bf41-a58ace5de1b0",
       "type": "work_log",
       "event": "work_logged",
-      "at": "2026-12-23T03:13:26.845Z",
+      "at": "2026-12-23T07:59:33.971Z",
       "actor": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "John logged work (2.5 h)",
       "text": "Tested with 20 invoices",
@@ -2984,62 +2996,62 @@ Response 200
         "progress_percentage": 60,
         "blockers": null,
         "next_action": "Handle credit notes",
-        "corrected_at": "2026-12-23T03:13:26.867Z",
+        "corrected_at": "2026-12-23T07:59:33.992Z",
         "source": "Manual"
       }
     },
     {
-      "id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
+      "id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
       "type": "dependency",
       "event": "dependency_raised",
-      "at": "2026-12-23T03:13:26.936Z",
+      "at": "2026-12-23T07:59:34.057Z",
       "actor": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "John asked X3 for help",
       "text": "Enable the invoice endpoint in X3\nReason: Only the X3 team has access",
       "data": {
-        "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
+        "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
         "team": {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3"
         },
         "allocated_employee": {
-          "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+          "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
           "employee_name": "Paul",
           "employee_code": "T0008",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         },
         "status": "Acknowledged"
       }
     },
     {
-      "id": "4faa2fed-c492-4cee-8fc3-b766ea44ea09",
+      "id": "5b59da01-cd1b-49d1-a319-3ba6df0c5f3d",
       "type": "dependency",
       "event": "dependency_status_changed",
-      "at": "2026-12-23T03:13:26.972Z",
+      "at": "2026-12-23T07:59:34.091Z",
       "actor": {
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "employee_name": "X3 Lead",
         "employee_code": "T0006",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       },
       "title": "X3 Lead moved the X3 dependency to Acknowledged",
       "text": null,
       "data": {
-        "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
+        "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
         "team": {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3"
         },
         "allocated_employee": {
-          "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+          "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
           "employee_name": "Paul",
           "employee_code": "T0008",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         },
         "status": "Acknowledged",
         "from_status": "Assigned",
@@ -3047,43 +3059,43 @@ Response 200
       }
     },
     {
-      "id": "aabb7d28-4d72-4cd6-b828-692652a10551",
+      "id": "046c1c70-4823-4e33-b89b-19226fbe4c23",
       "type": "dependency",
       "event": "dependency_changed",
-      "at": "2026-12-23T03:13:26.994Z",
+      "at": "2026-12-23T07:59:34.111Z",
       "actor": {
-        "employee_id": "a7bacd64-23fb-4cd4-b8a4-197d598472ed",
+        "employee_id": "723b30f0-d258-4db5-982f-e9b397f6eecc",
         "employee_name": "X3 Lead",
         "employee_code": "T0006",
-        "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+        "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
       },
       "title": "X3 Lead accepted and assigned the dependency on X3",
       "text": null,
       "data": {
-        "dependency_id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
+        "dependency_id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
         "team": {
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf",
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38",
           "team_name": "X3"
         },
         "allocated_employee": {
-          "employee_id": "1955d6f0-e12d-43b2-be1d-516d9839dc0d",
+          "employee_id": "91eb5587-48ed-4d1c-b396-21e811dae2ed",
           "employee_name": "Paul",
           "employee_code": "T0008",
-          "team_id": "ef4aae04-3f4d-4840-a996-844efa85ecaf"
+          "team_id": "f9c60ccd-7e2c-42ea-984e-55542313cd38"
         },
         "status": "Acknowledged"
       }
     },
     {
-      "id": "41029fc0-9547-4fce-af4e-d2404a64b91a",
+      "id": "d3976a50-14e3-45e7-861c-efdcf8ff6a7c",
       "type": "comment",
       "event": "commented",
-      "at": "2026-12-23T03:13:27.016Z",
+      "at": "2026-12-23T07:59:34.130Z",
       "actor": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "John commented",
       "text": "Can you check the VAT rounding?",
@@ -3091,39 +3103,39 @@ Response 200
         "parent_comment_id": null,
         "mentions": [
           {
-            "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+            "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
             "employee_name": "FS Lead",
             "employee_code": "T0005",
-            "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+            "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
           }
         ],
         "edited_at": null
       }
     },
     {
-      "id": "e9fdd7f9-d000-4112-b08a-dd7816c3331a",
+      "id": "67af0168-701c-4f16-ad73-c4e3d5205db7",
       "type": "comment",
       "event": "replied",
-      "at": "2026-12-23T03:13:27.031Z",
+      "at": "2026-12-23T07:59:34.142Z",
       "actor": {
-        "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
         "employee_name": "FS Lead",
         "employee_code": "T0005",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "FS Lead replied",
       "text": "Looks right to me",
       "data": {
-        "parent_comment_id": "41029fc0-9547-4fce-af4e-d2404a64b91a",
+        "parent_comment_id": "d3976a50-14e3-45e7-861c-efdcf8ff6a7c",
         "mentions": [],
         "edited_at": null
       }
     },
     {
-      "id": "3c09a333-2ff5-4a1d-87b8-c11a82fa7c8b",
-      "at": "2026-12-23T03:13:27.249Z",
+      "id": "34395aed-8b56-4b63-951d-c2160173485c",
+      "at": "2026-12-23T07:59:34.342Z",
       "actor": {
-        "employee_id": "0aaa50bd-22ee-40b4-957e-d88986e2aa36",
+        "employee_id": "688c6f5d-3fc9-46cc-8820-ea6fc1e4dd08",
         "employee_name": "Sam",
         "employee_code": null,
         "team_id": null
@@ -3139,15 +3151,15 @@ Response 200
       }
     },
     {
-      "id": "589f921a-35b8-4dd4-b676-f7bd8d650126",
+      "id": "3fc3d2e3-8199-4954-8cba-715f7cf9fe67",
       "type": "verification",
       "event": "sent_for_verification",
-      "at": "2026-12-23T03:13:27.275Z",
+      "at": "2026-12-23T07:59:34.365Z",
       "actor": {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
       },
       "title": "John handed the task back for verification",
       "text": "Please verify with the June invoices",
@@ -3654,7 +3666,8 @@ Response 200
         "report:team",
         "report:department",
         "report:org",
-        "intake:review"
+        "intake:review",
+        "settings:working_days"
       ],
       "modules": [
         "dashboard",
@@ -3675,7 +3688,8 @@ Response 200
         "reminders",
         "calendar",
         "reports",
-        "notifications"
+        "notifications",
+        "settings"
       ]
     },
     {
@@ -3715,7 +3729,9 @@ Response 200
         "report:org",
         "audit:read",
         "intake:review",
-        "settings:manage"
+        "settings:manage",
+        "settings:working_days",
+        "settings:reminders"
       ],
       "modules": [
         "dashboard",
@@ -3757,8 +3773,11 @@ Response 200
     "role": "SCRUM_MASTER",
     "scope": "team",
     "managed_team_ids": [],
+    "scrum_team_ids": [
+      "c82e8391-aac4-4039-9756-dd6a055d1e11"
+    ],
     "viewable_team_ids": [
-      "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "c82e8391-aac4-4039-9756-dd6a055d1e11"
     ],
     "task_create_team_ids": [],
     "modules": [
@@ -3924,15 +3943,15 @@ Response 200
   "data": {
     "date": "2026-12-22",
     "employee": {
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
       "employee_code": "T0007",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
     },
     "status": "Late",
     "submission": {
-      "submission_id": "2bd1e792-3fbb-4336-89ad-aa8d494f0ed7",
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "submission_id": "5037c030-21e5-42ac-9584-3f1fb4662e90",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "submission_date": "2026-12-22T00:00:00.000Z",
       "completed_work": "Export mapping finished",
       "work_in_progress": null,
@@ -3940,54 +3959,54 @@ Response 200
       "blockers": null,
       "dependencies": null,
       "plan_for_tomorrow": "Test with real invoices",
-      "submitted_at": "2026-12-23T03:13:26.808Z",
-      "updated_at": "2026-12-23T03:13:26.809Z",
-      "first_submitted_at": "2026-12-23T03:13:26.808Z"
+      "submitted_at": "2026-12-23T07:59:33.939Z",
+      "updated_at": "2026-12-23T07:59:33.939Z",
+      "first_submitted_at": "2026-12-23T07:59:33.939Z"
     },
     "entries": [
       {
-        "task_update_id": "e618792a-cea4-4738-82fc-23b42910b212",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "task_update_id": "fbb3552a-2d24-4c84-8998-17fde4a8555f",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "update_text": "Mapping of invoice header and lines",
         "progress_percentage": 40,
         "hours_spent": 5,
         "update_source": "Manual",
-        "created_at": "2026-12-23T03:13:26.815Z",
+        "created_at": "2026-12-23T07:59:33.945Z",
         "work_date": "2026-12-22T00:00:00.000Z",
         "entry_type": "WorkLog",
         "blockers": "VPN is slow",
         "next_action": "Test import",
-        "submission_id": "2bd1e792-3fbb-4336-89ad-aa8d494f0ed7",
+        "submission_id": "5037c030-21e5-42ac-9584-3f1fb4662e90",
         "client_entry_id": null,
         "updated_at": null,
         "updated_by": null,
         "deleted_at": null,
         "deleted_by": null,
         "employee": {
-          "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+          "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
           "employee_name": "John",
           "employee_code": "T0007",
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e"
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
         },
         "corrector": null,
         "task": {
-          "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-          "task_number": "TSK-0000011",
+          "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+          "task_number": "TSK-0000010",
           "task_title": "Coke invoice export",
           "status": "Ready_for_Testing",
           "client": {
-            "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
+            "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
             "client_code": "COKE",
             "client_name": "Coke"
           },
           "project": {
-            "project_id": "6f899863-d212-43f4-a261-79d91cb4cdca",
+            "project_id": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
             "project_code": "COKE-ERP",
             "project_name": "Coke ERP"
           },
           "team": {
-            "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+            "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
             "team_name": "Full Stack"
           }
         }
@@ -4009,9 +4028,9 @@ Response 200
   "data": [
     {
       "date": "2026-12-23",
-      "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+      "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
       "employee_name": "FS Lead",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "team_name": "Full Stack",
       "status": "Pending",
       "submission_id": null,
@@ -4022,9 +4041,9 @@ Response 200
     },
     {
       "date": "2026-12-23",
-      "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+      "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
       "employee_name": "John",
-      "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
       "team_name": "Full Stack",
       "status": "InProgress",
       "submission_id": null,
@@ -4065,29 +4084,32 @@ Response 200
     "count": 2,
     "employees": [
       {
-        "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
         "employee_name": "FS Lead",
         "employee_code": "T0005",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "email": "fs.lead@tema-systems.com",
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
-        }
+        },
+        "status": "Pending"
       },
       {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "employee_code": "T0007",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "email": "john@tema-systems.com",
         "team": {
-          "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
           "team_name": "Full Stack"
-        }
+        },
+        "status": "InProgress"
       }
     ],
-    "on_leave": []
+    "on_leave": [],
+    "exempt": []
   }
 }
 ```
@@ -4105,10 +4127,10 @@ Response 200
     "to": "2026-12-23",
     "rows": [
       {
-        "submission_id": "2bd1e792-3fbb-4336-89ad-aa8d494f0ed7",
+        "submission_id": "5037c030-21e5-42ac-9584-3f1fb4662e90",
         "submission_date": "2026-12-22T00:00:00.000Z",
-        "submitted_at": "2026-12-23T03:13:26.808Z",
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "submitted_at": "2026-12-23T07:59:33.939Z",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
         "team_name": "Full Stack",
         "completed_work": "Export mapping finished",
@@ -4119,12 +4141,12 @@ Response 200
         "plan_for_tomorrow": "Test with real invoices",
         "hours_logged": 5,
         "tasks_updated": 1,
-        "next_planned_activities": "Test with real invoices\nTSK-0000011: Handle credit notes",
+        "next_planned_activities": "Test with real invoices\nTSK-0000010: Handle credit notes",
         "blocked_tasks": [],
         "open_tasks_outlook": [
           {
-            "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-            "task_number": "TSK-0000011",
+            "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+            "task_number": "TSK-0000010",
             "task_title": "Coke invoice export",
             "status": "Ready for Testing",
             "percentage_completed": 60,
@@ -4197,17 +4219,17 @@ Response 200
     ],
     "rows": [
       {
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
-        "task_number": "TSK-0000011",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
+        "task_number": "TSK-0000010",
         "task_title": "Coke invoice export",
         "status": "Ready_for_Testing",
         "priority": "High",
         "client_name": "Coke",
         "project_name": "Coke ERP",
         "team_name": "Full Stack",
-        "assigned_to": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "assignee_name": "John",
-        "created_at": "2026-12-23T03:13:26.747Z",
+        "created_at": "2026-12-23T07:59:33.881Z",
         "due_date": "2026-12-22T00:00:00.000Z",
         "percentage_completed": 60,
         "age_days": 6,
@@ -4243,16 +4265,16 @@ Response 200
     "rows": [
       {
         "kind": "dependency",
-        "id": "d2a9a1d8-3ed8-43f0-a5ff-9f08dabf226c",
-        "task_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
+        "id": "8e0790f7-2cae-4207-8e2f-4523b7a5a464",
+        "task_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
         "description": "Enable the invoice endpoint in X3",
         "waiting_on_team": "X3",
         "waiting_on_employee": "Paul",
         "status": "Acknowledged",
         "due_date": "2026-12-26T00:00:00.000Z",
-        "since": "2026-12-23T03:13:26.936Z",
-        "client_id": "af11dc76-f93d-4958-b8db-3ebcf0706616",
-        "task_number": "TSK-0000011",
+        "since": "2026-12-23T07:59:34.057Z",
+        "client_id": "3b363fb3-09e6-4eac-b53a-938f24f18e99",
+        "task_number": "TSK-0000010",
         "task_title": "Coke invoice export",
         "client_name": "Coke",
         "days_open": 0,
@@ -4286,13 +4308,14 @@ Response 200
       "late": 1,
       "missing": 0,
       "on_leave": 0,
+      "exempt": 0,
       "compliance_percent": 100
     },
     "rows": [
       {
-        "employee_id": "3698ccd1-18f6-42f9-8384-efaf00b79022",
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
         "employee_name": "John",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack",
         "expected_days": 1,
         "submitted": 0,
@@ -4300,15 +4323,16 @@ Response 200
         "missing": 0,
         "on_leave": 0,
         "holidays": 0,
+        "exempt": 0,
         "hours_logged": 7.5,
         "last_submission_date": "2026-12-22",
         "compliance_percent": 100,
         "on_time_percent": 0
       },
       {
-        "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
         "employee_name": "FS Lead",
-        "team_id": "0b744987-e987-48ac-999c-2e6ec3a5335e",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
         "team_name": "Full Stack",
         "expected_days": 0,
         "submitted": 0,
@@ -4316,6 +4340,7 @@ Response 200
         "missing": 0,
         "on_leave": 0,
         "holidays": 0,
+        "exempt": 0,
         "hours_logged": 0,
         "last_submission_date": null,
         "compliance_percent": null,
@@ -4346,7 +4371,7 @@ Response 200
     },
     "rows": [
       {
-        "key": "6f899863-d212-43f4-a261-79d91cb4cdca",
+        "key": "a0999e1c-34e0-403d-9e14-ea061e53cb24",
         "label": "Coke ERP",
         "tasks": 1,
         "tasks_without_estimate": 0,
@@ -4383,7 +4408,7 @@ Response 200
         "count": 1,
         "items": [
           {
-            "id": "441e5e7e-550d-4733-912e-a2bb410514e8",
+            "id": "57bda4f8-2622-46de-801f-a508740b58c2",
             "name": "QA"
           }
         ]
@@ -4403,25 +4428,25 @@ Response 200
 {
   "data": [
     {
-      "notification_id": "d5824f4c-e2dc-4f0b-92c9-f14bf2d7b689",
-      "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
-      "title": "TSK-0000011 is ready for your verification",
+      "notification_id": "d314618d-1693-4548-8ed9-13d00841d116",
+      "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
+      "title": "TSK-0000010 is ready for your verification",
       "message": "John: Please verify with the June invoices",
       "related_entity_type": "task",
-      "related_entity_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
+      "related_entity_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
       "status": "Unread",
-      "created_at": "2026-12-23T03:13:27.287Z",
+      "created_at": "2026-12-23T07:59:34.375Z",
       "read_at": null
     },
     {
-      "notification_id": "239393d0-80c2-457f-9180-ab0fe58959d4",
-      "employee_id": "2edd9ba0-60d9-4a3d-924c-77d82530c380",
-      "title": "TSK-0000011 escalated by Sam",
+      "notification_id": "3626d6f8-116c-498c-8243-52fbf7aea78c",
+      "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
+      "title": "TSK-0000010 escalated by Sam",
       "message": "\"Coke invoice export\": The client is waiting for this export",
       "related_entity_type": "task",
-      "related_entity_id": "2fe17fd6-1649-457b-8766-59bd84b01387",
+      "related_entity_id": "6e4981e8-4f41-4ac8-b960-a3884d55e4dc",
       "status": "Unread",
-      "created_at": "2026-12-23T03:13:27.248Z",
+      "created_at": "2026-12-23T07:59:34.341Z",
       "read_at": null
     }
   ],
@@ -4432,5 +4457,383 @@ Response 200
     "totalPages": 3,
     "unread": 7
   }
+}
+```
+
+## GET /dashboards/team
+
+`GET /api/v1/dashboards/team`
+
+Response 200
+
+```json
+{
+  "data": {
+    "summary": {
+      "total_tasks": 1,
+      "open_tasks": 1,
+      "completed_tasks": 0,
+      "in_progress_tasks": 0,
+      "pending_verification_tasks": 1,
+      "blocked_tasks": 0,
+      "overdue_tasks": 1
+    },
+    "teams": [
+      {
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+        "team_name": "Full Stack",
+        "total_tasks": 1,
+        "completed_tasks": 0,
+        "in_progress_tasks": 0,
+        "blocked_tasks": 0,
+        "overdue_tasks": 1,
+        "open_tasks": 1,
+        "pending_verification_tasks": 1,
+        "task_filter": {
+          "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
+        },
+        "drilldown": {
+          "total_tasks": "/tasks?team_id=c82e8391-aac4-4039-9756-dd6a055d1e11&bucket=all",
+          "open_tasks": "/tasks?team_id=c82e8391-aac4-4039-9756-dd6a055d1e11&bucket=open",
+          "completed_tasks": "/tasks?team_id=c82e8391-aac4-4039-9756-dd6a055d1e11&bucket=completed",
+          "in_progress_tasks": "/tasks?team_id=c82e8391-aac4-4039-9756-dd6a055d1e11&bucket=in_progress",
+          "blocked_tasks": "/tasks?team_id=c82e8391-aac4-4039-9756-dd6a055d1e11&bucket=blocked",
+          "overdue_tasks": "/tasks?team_id=c82e8391-aac4-4039-9756-dd6a055d1e11&bucket=overdue",
+          "pending_verification_tasks": "/tasks?team_id=c82e8391-aac4-4039-9756-dd6a055d1e11&bucket=pending_verification"
+        }
+      }
+    ],
+    "employees": [
+      {
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
+        "employee_name": "FS Lead",
+        "email": "fs.lead@tema-systems.com",
+        "team_name": "Full Stack",
+        "total_tasks": 0,
+        "completed_tasks": 0,
+        "in_progress_tasks": 0,
+        "blocked_tasks": 0,
+        "overdue_tasks": 0,
+        "open_tasks": 0,
+        "remaining_effort_hours": 0,
+        "remaining_effort_days": 0,
+        "estimated_open_tasks": 0,
+        "unestimated_open_tasks": 0,
+        "next_expected_completion": null,
+        "hours_logged_last_7_days": 0,
+        "task_filter": {
+          "assigned_to": "03e0ac28-c467-45c5-be21-3e5f7b887ac5"
+        },
+        "drilldown": {
+          "total_tasks": "/tasks?assigned_to=03e0ac28-c467-45c5-be21-3e5f7b887ac5&bucket=all",
+          "open_tasks": "/tasks?assigned_to=03e0ac28-c467-45c5-be21-3e5f7b887ac5&bucket=open",
+          "completed_tasks": "/tasks?assigned_to=03e0ac28-c467-45c5-be21-3e5f7b887ac5&bucket=completed",
+          "in_progress_tasks": "/tasks?assigned_to=03e0ac28-c467-45c5-be21-3e5f7b887ac5&bucket=in_progress",
+          "blocked_tasks": "/tasks?assigned_to=03e0ac28-c467-45c5-be21-3e5f7b887ac5&bucket=blocked",
+          "overdue_tasks": "/tasks?assigned_to=03e0ac28-c467-45c5-be21-3e5f7b887ac5&bucket=overdue"
+        }
+      },
+      {
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "employee_name": "John",
+        "email": "john@tema-systems.com",
+        "team_name": "Full Stack",
+        "total_tasks": 1,
+        "completed_tasks": 0,
+        "in_progress_tasks": 0,
+        "blocked_tasks": 0,
+        "overdue_tasks": 1,
+        "open_tasks": 1,
+        "remaining_effort_hours": 6,
+        "remaining_effort_days": 0.8,
+        "estimated_open_tasks": 1,
+        "unestimated_open_tasks": 0,
+        "next_expected_completion": null,
+        "hours_logged_last_7_days": 7.5,
+        "task_filter": {
+          "assigned_to": "96831b8e-954a-43b1-9ad9-328e6f2e03bb"
+        },
+        "drilldown": {
+          "total_tasks": "/tasks?assigned_to=96831b8e-954a-43b1-9ad9-328e6f2e03bb&bucket=all",
+          "open_tasks": "/tasks?assigned_to=96831b8e-954a-43b1-9ad9-328e6f2e03bb&bucket=open",
+          "completed_tasks": "/tasks?assigned_to=96831b8e-954a-43b1-9ad9-328e6f2e03bb&bucket=completed",
+          "in_progress_tasks": "/tasks?assigned_to=96831b8e-954a-43b1-9ad9-328e6f2e03bb&bucket=in_progress",
+          "blocked_tasks": "/tasks?assigned_to=96831b8e-954a-43b1-9ad9-328e6f2e03bb&bucket=blocked",
+          "overdue_tasks": "/tasks?assigned_to=96831b8e-954a-43b1-9ad9-328e6f2e03bb&bucket=overdue"
+        }
+      }
+    ],
+    "dependencies_received": {
+      "by_status": {},
+      "awaiting_allocation": 0,
+      "overdue": 0
+    },
+    "missing_daily_submission_today": [
+      {
+        "employee_id": "03e0ac28-c467-45c5-be21-3e5f7b887ac5",
+        "employee_name": "FS Lead",
+        "employee_code": "T0005",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
+      },
+      {
+        "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+        "employee_name": "John",
+        "employee_code": "T0007",
+        "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11"
+      }
+    ],
+    "daily_submissions_today": {
+      "date": "2026-12-23",
+      "expected": 2,
+      "submitted": 0,
+      "missing": 2,
+      "on_leave": 0,
+      "exempt": 0,
+      "non_working": 0
+    }
+  }
+}
+```
+
+## PUT /settings/{key}
+
+`PUT /api/v1/settings/calendar.weeklyOffDays`
+
+Request
+
+```json
+{
+  "value": [
+    0,
+    6
+  ]
+}
+```
+
+Response 200
+
+```json
+{
+  "data": {
+    "setting_id": "12a5d2ea-71f6-4882-a3a4-dd671466f042",
+    "setting_key": "calendar.weeklyOffDays",
+    "setting_value": [
+      0,
+      6
+    ],
+    "description": "Weekly non-working days (0 = Sunday … 6 = Saturday)",
+    "is_secret": false,
+    "updated_by": "3142dedd-9180-453f-8ab4-05fe1ec2a0ac",
+    "created_at": "2026-12-23T07:59:33.850Z",
+    "updated_at": "2026-12-23T07:59:34.541Z"
+  }
+}
+```
+
+## GET /settings
+
+`GET /api/v1/settings`
+
+Response 200
+
+```json
+{
+  "data": [
+    {
+      "setting_key": "calendar.weeklyOffDays",
+      "setting_value": [
+        0,
+        6
+      ],
+      "description": "Weekly non-working days (0 = Sunday … 6 = Saturday)",
+      "is_default": false,
+      "writable": true
+    },
+    {
+      "setting_key": "reminders.overdue",
+      "setting_value": {
+        "enabled": false
+      },
+      "description": "Automatic messages about overdue tasks and dependencies on working days",
+      "is_default": true,
+      "writable": false
+    }
+  ]
+}
+```
+
+## PUT /employees/{id}/roles
+
+`PUT /api/v1/employees/96831b8e-954a-43b1-9ad9-328e6f2e03bb/roles`
+
+Request
+
+```json
+{
+  "role_ids": [
+    "5f95371e-29dd-406a-a9d1-e960588ae7a6",
+    "1ffad794-4a78-49cb-853d-4ead760802ef"
+  ],
+  "primary_role_id": "5f95371e-29dd-406a-a9d1-e960588ae7a6"
+}
+```
+
+Response 200
+
+```json
+{
+  "data": {
+    "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "employee_code": "T0007",
+    "employee_name": "John",
+    "email": "john@tema-systems.com",
+    "department_id": "359c8a95-87f9-44f3-81a8-586b12fb37b0",
+    "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+    "reporting_manager_id": null,
+    "account_status": "Active",
+    "created_at": "2026-12-23T07:59:33.726Z",
+    "department": {
+      "department_id": "359c8a95-87f9-44f3-81a8-586b12fb37b0",
+      "department_name": "Engineering"
+    },
+    "team": {
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+      "team_name": "Full Stack"
+    },
+    "reporting_manager": null,
+    "employee_roles": [
+      {
+        "is_primary": false,
+        "role": {
+          "role_id": "1ffad794-4a78-49cb-853d-4ead760802ef",
+          "role_name": "Scrum Master"
+        }
+      },
+      {
+        "is_primary": true,
+        "role": {
+          "role_id": "5f95371e-29dd-406a-a9d1-e960588ae7a6",
+          "role_name": "Employee"
+        }
+      }
+    ],
+    "deleted_at": null,
+    "teams_led": [],
+    "api_role": "SCRUM_MASTER",
+    "roles": [
+      {
+        "role_id": "5f95371e-29dd-406a-a9d1-e960588ae7a6",
+        "role_name": "Employee",
+        "api_role": "EMPLOYEE",
+        "is_primary": true
+      },
+      {
+        "role_id": "1ffad794-4a78-49cb-853d-4ead760802ef",
+        "role_name": "Scrum Master",
+        "api_role": "SCRUM_MASTER",
+        "is_primary": false
+      }
+    ],
+    "primary_role_id": "5f95371e-29dd-406a-a9d1-e960588ae7a6",
+    "has_login": true,
+    "last_login_at": "2026-12-23T07:59:33.857Z",
+    "kept_roles": []
+  }
+}
+```
+
+## GET /auth/me
+
+`GET /api/v1/auth/me`
+
+Response 200
+
+```json
+{
+  "employee": {
+    "employee_id": "96831b8e-954a-43b1-9ad9-328e6f2e03bb",
+    "employee_code": "T0007",
+    "employee_name": "John",
+    "email": "john@tema-systems.com",
+    "department_id": "359c8a95-87f9-44f3-81a8-586b12fb37b0",
+    "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+    "reporting_manager_id": null,
+    "account_status": "Active",
+    "created_at": "2026-12-23T07:59:33.726Z",
+    "department": {
+      "department_id": "359c8a95-87f9-44f3-81a8-586b12fb37b0",
+      "department_name": "Engineering"
+    },
+    "team": {
+      "team_id": "c82e8391-aac4-4039-9756-dd6a055d1e11",
+      "team_name": "Full Stack"
+    },
+    "reporting_manager": null,
+    "employee_roles": [
+      {
+        "is_primary": false,
+        "role": {
+          "role_id": "1ffad794-4a78-49cb-853d-4ead760802ef",
+          "role_name": "Scrum Master"
+        }
+      },
+      {
+        "is_primary": true,
+        "role": {
+          "role_id": "5f95371e-29dd-406a-a9d1-e960588ae7a6",
+          "role_name": "Employee"
+        }
+      }
+    ]
+  },
+  "role": "SCRUM_MASTER",
+  "managed_team_ids": [],
+  "permissions": [
+    "user:read",
+    "client:read"
+  ],
+  "roles": [
+    {
+      "role_id": "5f95371e-29dd-406a-a9d1-e960588ae7a6",
+      "role_name": "Employee",
+      "api_role": "EMPLOYEE",
+      "is_primary": true
+    },
+    {
+      "role_id": "1ffad794-4a78-49cb-853d-4ead760802ef",
+      "role_name": "Scrum Master",
+      "api_role": "SCRUM_MASTER",
+      "is_primary": false
+    }
+  ],
+  "primary_role_id": "5f95371e-29dd-406a-a9d1-e960588ae7a6",
+  "scrum_team_ids": [],
+  "viewable_team_ids": [],
+  "task_create_team_ids": [
+    "c82e8391-aac4-4039-9756-dd6a055d1e11"
+  ],
+  "modules": [
+    {
+      "key": "dashboard",
+      "label": "Dashboard",
+      "group": "Work",
+      "api": "/dashboards/team",
+      "scope": "team",
+      "actions": [
+        "view"
+      ]
+    },
+    {
+      "key": "tasks",
+      "label": "Tasks",
+      "group": "Work",
+      "api": "/tasks",
+      "scope": "team",
+      "actions": [
+        "view",
+        "create"
+      ]
+    }
+  ]
 }
 ```

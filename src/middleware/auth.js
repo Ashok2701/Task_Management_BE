@@ -4,6 +4,8 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
+const settings = require('../services/settings.service');
+const { PERMISSIONS: P } = require('../config/permissions');
 const { effectiveRole, mapRoleName } = require('../config/roles');
 
 /**
@@ -13,6 +15,7 @@ const { effectiveRole, mapRoleName } = require('../config/roles');
  *                    every team in their department. Managing a team allows changing its work.
  *  scrumTeamIds    – teams a Scrum Master may see (scrum_master_teams), view-only
  *  viewTeamIds     – managedTeamIds + scrumTeamIds
+ *  grants          – permissions given to this person on top of the role (setting reminders.administrators)
  */
 async function loadAuthUser(employeeId) {
   const e = await prisma.employees.findUnique({
@@ -40,12 +43,14 @@ async function loadAuthUser(employeeId) {
     deptTeams.forEach((t) => managed.add(t.team_id));
   }
   const scrumTeamIds = roleNames.some((n) => mapRoleName(n) === 'SCRUM_MASTER') ? e.scrum_teams.map((t) => t.team_id) : [];
+  const configuresReminders = role === 'ADMIN' && (await settings.get('reminders.administrators')).includes(e.employee_id);
   return {
     id: e.employee_id,
     name: e.employee_name,
     email: e.email,
     role,
     roleNames,
+    grants: configuresReminders ? [P.REMINDER_CONFIGURE] : [],
     active: e.account_status === 'Active' && !e.deleted_at,
     teamId: e.team_id,
     departmentId: e.department_id,

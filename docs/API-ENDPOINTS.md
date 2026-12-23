@@ -27,7 +27,7 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | GET | `/employees/{id}` | Get employee | Bearer |  |
 | PATCH | `/employees/{id}` | Update employee | Bearer | Admin: any field. Others: own employee_name only. |
 | DELETE | `/employees/{id}` | Soft-delete employee (sets deleted_at, revokes sessions) | Bearer | user:deactivate (Admin) |
-| PUT | `/employees/{id}/roles` | Replace employee roles (tema_nexus.roles ids) | Bearer | user:change_role (Admin, audited) |
+| PUT | `/employees/{id}/roles` | Change the roles of an employee (tema_nexus.roles ids) | Bearer | user:change_role (Management, Admin; audited). Granting SuperAdmin or Administrator: Super Admin |
 | GET | `/employees/{id}/scrum-teams` | Teams a Scrum Master may view | Bearer | user:change_role (Management, Admin) |
 | PUT | `/employees/{id}/scrum-teams` | Replace the teams a Scrum Master may view | Bearer | user:change_role (Management, Admin); never your own |
 | POST | `/employees/{id}/password` | Set / reset an employee login password | Bearer | user:update (Admin) |
@@ -162,9 +162,9 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
-| GET | `/calendar` | Holidays, and leave of the people you can see | Bearer |  |
-| POST | `/calendar` | Add a holiday or approved leave | Bearer | Leave: Team Lead of the employee, Management, Admin. Holidays: Management, Admin |
-| DELETE | `/calendar/{id}` | Remove a holiday or leave | Bearer | As for adding |
+| GET | `/calendar` | Holidays, and leave and exemptions of the people you can see | Bearer |  |
+| POST | `/calendar` | Add a holiday, approved leave or a reminder exemption | Bearer | Leave and exemptions: Team Lead of the employee, Management, Admin. Holidays: Management, Admin |
+| DELETE | `/calendar/{id}` | Remove a holiday, leave or exemption | Bearer | As for adding |
 
 ## Meetings
 
@@ -259,6 +259,6 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
 | GET | `/audit-logs` | Audit log | Bearer | audit:read (Super Admin) |
-| GET | `/settings` | Application settings | Bearer | settings:manage (Super Admin) |
-| PUT | `/settings/{key}` | Update a whitelisted setting | Bearer | settings:manage (Super Admin) |
+| GET | `/settings` | Application settings | Bearer | settings:manage (Super Admin): all. settings:working_days (Admin): weekly days off and automatic reminders only |
+| PUT | `/settings/{key}` | Update a whitelisted setting | Bearer | calendar.weeklyOffDays: Super Admin, Admin. reminders.dailyUpdate, reminders.escalation, reminders.overdue: Super Admin, and Admins named in reminders.administrators. Everything else: Super Admin |
 
