@@ -23,7 +23,7 @@ module.exports = async () => {
 
   const db = new Client({ connectionString: url.toString() });
   await db.connect();
-  for (const f of ['db/schema/tema_nexus.sql', 'db/001_app_auth.sql', 'db/007_task_planning.sql', 'db/008_work_management.sql', 'db/010_roles_calendar_corrections.sql']) {
+  for (const f of ['db/schema/tema_nexus.sql', 'db/001_app_auth.sql', 'db/007_task_planning.sql', 'db/008_work_management.sql', 'db/010_roles_calendar_corrections.sql', 'db/011_daily_reporting_required.sql']) {
     await db.query(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'));
   }
   await db.end();

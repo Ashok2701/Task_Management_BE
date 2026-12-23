@@ -7,7 +7,7 @@ const auth = require('../auth/auth.service');
 const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeDirectory } = require('../../utils/sanitize');
 const { hasPermission, PERMISSIONS: P, ROLE_RANK } = require('../../config/permissions');
-const { effectiveRole, primaryRole, describeRoles } = require('../../config/roles');
+const { effectiveRole, primaryRole, describeRoles, reportsDailyByDefault } = require('../../config/roles');
 
 /**
  * Only a Super Admin may grant Admin/Super Admin, or touch an account that holds one.
@@ -31,11 +31,24 @@ async function assertManageable(actor, id) {
   }
 }
 
-const withRole = (e) => e && {
-  ...e,
-  api_role: effectiveRole(e.employee_roles.map((r) => r.role.role_name)),
-  ...describeRoles(e.employee_roles),
+/** Daily work reporting: what applies, and whether that comes from the role or was set for this person. */
+function dailyReporting(value, apiRole) {
+  const byRole = reportsDailyByDefault(apiRole);
+  return { daily_reporting_required: value ?? byRole, daily_reporting: { setting: value, role_default: byRole, source: value === null ? 'role' : 'employee' } };
+}
+
+const withRole = (e) => {
+  if (!e) return e;
+  const apiRole = effectiveRole(e.employee_roles.map((r) => r.role.role_name));
+  return { ...e, api_role: apiRole, ...describeRoles(e.employee_roles), ...dailyReporting(e.daily_reporting_required, apiRole) };
 };
+
+/** Management may edit employees, but only an Administrator or Super Admin decides who has to report. */
+function assertDailyReporting(actor, data) {
+  if (data.daily_reporting_required !== undefined && !hasPermission(actor.role, P.DAILY_REPORTING_MANAGE)) {
+    throw ApiError.forbidden('Only an Administrator can change whether daily work reporting is required');
+  }
+}
 
 async function list(actor, q) {
   const isAdmin = hasPermission(actor.role, P.USER_DEACTIVATE);
@@ -76,6 +89,7 @@ async function create(actor, body, ctx) {
   const { role_ids = [], primary_role_id: primaryId, password, ...data } = body;
   if (primaryId && !role_ids.includes(primaryId)) throw ApiError.badRequest('primary_role_id must be one of role_ids');
   await assertGrantable(actor, role_ids);
+  assertDailyReporting(actor, data);
   const emp = await prisma.$transaction(async (tx) => {
     const e = await tx.employees.create({ data });
     if (role_ids.length) {
@@ -100,16 +114,16 @@ async function update(actor, id, data, ctx) {
     const illegal = Object.keys(data).filter((k) => !SELF_EDITABLE.has(k));
     if (illegal.length) throw ApiError.forbidden(`You cannot change: ${illegal.join(', ')}`);
   }
+  assertDailyReporting(actor, data);
   if (actor.id !== id) await assertManageable(actor, id);
   if (data.account_status && actor.id === id) throw ApiError.badRequest('You cannot change your own account status');
-  const after = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const e = await tx.employees.update({ where: { employee_id: id }, data });
     if (data.account_status && data.account_status !== 'Active') {
       await tx.refresh_tokens.updateMany({ where: { employee_id: id, revoked_at: null }, data: { revoked_at: new Date() } });
     }
-    return e;
+    await audit.record(ctx, { action: 'EMPLOYEE_UPDATE', entityType: 'employee', entityId: id, before, after: e }, tx);
   });
-  await audit.record(ctx, { action: 'EMPLOYEE_UPDATE', entityType: 'employee', entityId: id, before, after });
   return get(actor, id);
 }
 

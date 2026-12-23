@@ -13,6 +13,7 @@ const employeeDirectory = {
   team_id: true,
   reporting_manager_id: true,
   account_status: true,
+  daily_reporting_required: true,
   created_at: true,
   department: { select: { department_id: true, department_name: true } },
   team: { select: { team_id: true, team_name: true } },

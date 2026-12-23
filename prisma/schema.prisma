@@ -143,6 +143,7 @@ model employees {
   created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
   updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
   deleted_at                 DateTime?                    @db.Timestamptz(6)
+  daily_reporting_required   Boolean?
   application_settings       application_settings[]
   audit_logs                 audit_logs[]
   calls                      calls[]

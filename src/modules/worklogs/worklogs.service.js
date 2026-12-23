@@ -20,9 +20,10 @@ const notifications = require('../../services/notifications/notification.service
 const { withActor } = require('../../utils/db');
 const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeMini, teamMini, clientMini, projectMini } = require('../../utils/sanitize');
-const { hasFullVisibility, employeeScopeWhere, managesEmployee } = require('../../utils/scope');
+const { hasFullVisibility, employeeScopeWhere, managesEmployee, reportingEmployees } = require('../../utils/scope');
 const { businessDate, asDate, ymd, daysBetween } = require('../../utils/dates');
 const tasks = require('../tasks/tasks.service');
+const f = require('../reports/reports.filters');
 
 const { EVENTS } = notifications;
 const LIVE = { entry_type: 'WorkLog', deleted_at: null };
@@ -286,19 +287,47 @@ async function listForTask(user, id, q) {
   return envelope(items, total, q);
 }
 
+/** GET /work-logs?sort= */
+const LIST_SORTS = {
+  work_date: (order) => ({ work_date: order }),
+  hours_spent: (order) => ({ hours_spent: { sort: order, nulls: 'last' } }),
+  created_at: (order) => ({ created_at: order }),
+  employee: (order) => ({ employee: { employee_name: order } }),
+  task_number: (order) => ({ task: { task_number: order } }),
+  client: (order) => ({ task: { client: { client_name: order } } }),
+  project: (order) => ({ task: { project: { project_name: order } } }),
+};
+/** Ids of the daily submissions of days with work on the client, project or priority. */
+async function daysWithWork(q) {
+  const range = [...(q.from ? [Prisma.sql`s.submission_date >= ${q.from}::date`] : []), ...(q.to ? [Prisma.sql`s.submission_date <= ${q.to}::date`] : [])];
+  const rows = await prisma.$queryRaw`
+    SELECT DISTINCT s.submission_id FROM tema_nexus.daily_submissions s
+      JOIN tema_nexus.task_updates u ON u.employee_id = s.employee_id AND u.work_date = s.submission_date AND u.entry_type = 'WorkLog' AND u.deleted_at IS NULL
+      JOIN tema_nexus.tasks t ON t.task_id = u.task_id AND t.deleted_at IS NULL
+     WHERE ${f.and([...range, ...f.taskAttributes({ client_id: q.client_id, project_id: q.project_id, priority: q.priority })])}`;
+  return rows.map((r) => r.submission_id);
+}
+
 /** Work entries across tasks: own, plus the teams the user manages or is Scrum Master of. */
 async function list(user, q) {
+  if (q.format === 'csv') return { data: await entriesForCsv(user, q) };
   const and = [LIVE, { employee: employeeScopeWhere(user) }, { task: { deleted_at: null } }];
-  if (q.employee_id) and.push({ employee_id: q.employee_id });
-  if (q.team_id) and.push({ employee: { team_id: q.team_id } });
+  if (q.view === 'reporting') and.push({ employee: reportingEmployees(user) });
+  and.push(...f.employeeFilters({ team_id: q.team_id, department_id: q.department_id, employee_id: q.employee_id }).map((employee) => ({ employee })));
+  if (q.status) and.push({ task: { status: { in: q.status } } });
+  if (q.priority) and.push({ task: { priority: { in: q.priority } } });
+  if (q.no_client) and.push({ task: { client_id: null } });
+  if (q.no_project) and.push({ task: { project_id: null } });
+  if (q.no_team) and.push({ employee: { team_id: null } });
   if (q.task_id) and.push({ task_id: q.task_id });
   if (q.client_id) and.push({ task: { client_id: q.client_id } });
   if (q.project_id) and.push({ task: { project_id: q.project_id } });
   if (q.from || q.to) and.push({ work_date: { ...(q.from && { gte: asDate(q.from) }), ...(q.to && { lte: asDate(q.to) }) } });
   if (q.has_blockers) and.push({ blockers: { not: null } });
   const where = { AND: and };
+  const orderBy = [LIST_SORTS[q.sort](q.order), { created_at: 'desc' }, { task_update_id: 'asc' }];
   const [items, total, sum] = await prisma.$transaction([
-    prisma.task_updates.findMany({ where, include, orderBy: [{ work_date: 'desc' }, { created_at: 'desc' }], ...toPrisma(q) }),
+    prisma.task_updates.findMany({ where, include, orderBy, ...toPrisma(q) }),
     prisma.task_updates.count({ where }),
     prisma.task_updates.aggregate({ where, _sum: { hours_spent: true } }),
   ]);
@@ -316,36 +345,76 @@ const GROUPS = {
   date: { key: Prisma.sql`to_char(u.work_date, 'YYYY-MM-DD')`, label: Prisma.sql`to_char(u.work_date, 'YYYY-MM-DD')` },
 };
 
-/** Hours per employee, team, task, client, project or day. */
-async function summary(user, q) {
-  const g = GROUPS[q.group_by];
-  const conds = [Prisma.sql`u.entry_type = 'WorkLog' AND u.deleted_at IS NULL AND t.deleted_at IS NULL`, Prisma.sql`u.work_date BETWEEN ${q.from}::date AND ${q.to}::date`];
+const ENTRY_FROM = Prisma.sql`
+    FROM tema_nexus.task_updates u
+    JOIN tema_nexus.tasks t ON t.task_id = u.task_id
+    JOIN tema_nexus.employees e ON e.employee_id = u.employee_id
+    LEFT JOIN tema_nexus.teams tm ON tm.team_id = e.team_id
+    LEFT JOIN tema_nexus.clients c ON c.client_id = t.client_id
+    LEFT JOIN tema_nexus.projects p ON p.project_id = t.project_id`;
+
+/** The filters of GET /work-logs and /work-logs/summary in SQL, with the same scope as list(). */
+function entryConds(user, q) {
+  const conds = [Prisma.sql`u.entry_type = 'WorkLog' AND u.deleted_at IS NULL AND t.deleted_at IS NULL`];
+  if (q.from) conds.push(Prisma.sql`u.work_date >= ${q.from}::date`);
+  if (q.to) conds.push(Prisma.sql`u.work_date <= ${q.to}::date`);
   if (!hasFullVisibility(user)) {
     const teams = user.viewTeamIds || [];
-    conds.push(
+    if (q.view === 'reporting') conds.push(teams.length ? Prisma.sql`e.team_id IN (${Prisma.join(teams.map((id) => Prisma.sql`${id}::uuid`))})` : Prisma.sql`FALSE`);
+    else conds.push(
       teams.length
         ? Prisma.sql`(u.employee_id = ${user.id}::uuid OR e.team_id IN (${Prisma.join(teams.map((id) => Prisma.sql`${id}::uuid`))}))`
         : Prisma.sql`u.employee_id = ${user.id}::uuid`
     );
   }
-  for (const [f, col] of [['employee_id', Prisma.sql`u.employee_id`], ['team_id', Prisma.sql`e.team_id`], ['client_id', Prisma.sql`t.client_id`], ['project_id', Prisma.sql`t.project_id`], ['task_id', Prisma.sql`u.task_id`]]) {
+  for (const [f, col] of [['employee_id', Prisma.sql`u.employee_id`], ['team_id', Prisma.sql`e.team_id`], ['task_id', Prisma.sql`u.task_id`]]) {
     if (q[f]) conds.push(Prisma.sql`${col} = ${q[f]}::uuid`);
   }
-  const rows = await prisma.$queryRaw`
+  if (q.department_id) conds.push(Prisma.sql`(tm.department_id = ${q.department_id}::uuid OR (e.team_id IS NULL AND e.department_id = ${q.department_id}::uuid))`);
+  conds.push(...f.taskAttributes(q));
+  if (q.no_client) conds.push(Prisma.sql`t.client_id IS NULL`);
+  if (q.no_project) conds.push(Prisma.sql`t.project_id IS NULL`);
+  if (q.no_team) conds.push(Prisma.sql`e.team_id IS NULL`);
+  if (q.has_blockers) conds.push(Prisma.sql`u.blockers IS NOT NULL`);
+  return conds;
+}
+
+const CSV_SORTS = {
+  work_date: Prisma.sql`u.work_date`, hours_spent: Prisma.sql`u.hours_spent`, created_at: Prisma.sql`u.created_at`, employee: Prisma.sql`e.employee_name`,
+  task_number: Prisma.sql`t.task_number`, client: Prisma.sql`c.client_name`, project: Prisma.sql`p.project_name`,
+};
+/** Every entry of the filtered list as flat rows; a year can hold hundreds of thousands. */
+const entriesForCsv = (user, q) => prisma.$queryRaw`
+    SELECT to_char(u.work_date, 'YYYY-MM-DD') AS work_date, e.employee_name, t.task_number, t.task_title, c.client_name, p.project_name, tt.team_name,
+           u.hours_spent::float AS hours_spent, u.progress_percentage::float AS progress_percentage, u.update_text, u.blockers, u.next_action
+      ${ENTRY_FROM} LEFT JOIN tema_nexus.teams tt ON tt.team_id = t.team_id
+     WHERE ${f.and(entryConds(user, q))}
+     ORDER BY ${CSV_SORTS[q.sort]} ${q.order === 'desc' ? Prisma.sql`DESC` : Prisma.sql`ASC`} NULLS LAST, u.created_at DESC, u.task_update_id`;
+
+/** Hours per employee, team, task, client, project or day. */
+async function summary(user, q) {
+  const g = GROUPS[q.group_by];
+  const conds = entryConds(user, q);
+  const found = await prisma.$queryRaw`
     SELECT ${g.key} AS key, ${g.label} AS label,
            COALESCE(SUM(u.hours_spent), 0)::float AS hours, COUNT(*)::int AS entries,
            COUNT(*) FILTER (WHERE u.hours_spent IS NULL)::int AS entries_without_hours,
            COUNT(DISTINCT u.task_id)::int AS tasks, COUNT(DISTINCT u.employee_id)::int AS employees,
            COUNT(DISTINCT u.work_date)::int AS days
-      FROM tema_nexus.task_updates u
-      JOIN tema_nexus.tasks t ON t.task_id = u.task_id
-      JOIN tema_nexus.employees e ON e.employee_id = u.employee_id
-      LEFT JOIN tema_nexus.teams tm ON tm.team_id = e.team_id
-      LEFT JOIN tema_nexus.clients c ON c.client_id = t.client_id
-      LEFT JOIN tema_nexus.projects p ON p.project_id = t.project_id
+      ${ENTRY_FROM}
      WHERE ${Prisma.join(conds, ' AND ')}
-     GROUP BY 1, 2 ORDER BY ${q.group_by === 'date' ? Prisma.sql`1` : Prisma.sql`hours DESC, 2`}`;
-  const total = Math.round(rows.reduce((s, r) => s + r.hours, 0) * 100) / 100;
+     GROUP BY 1, 2 ORDER BY ${q.group_by === 'date' ? Prisma.sql`1` : Prisma.sql`hours DESC, 2, 1`}`;
+  const total = Math.round(found.reduce((s, r) => s + r.hours, 0) * 100) / 100;
+  const params = {
+    view: q.view, employee_id: q.employee_id, team_id: q.team_id, department_id: q.department_id, task_id: q.task_id, client_id: q.client_id, project_id: q.project_id,
+    status: q.status, priority: q.priority, from: q.from, to: q.to,
+  };
+  const groupOf = (key) => {
+    if (q.group_by === 'date') return { from: key, to: key };
+    return key ? { [`${q.group_by}_id`]: key } : { [`no_${q.group_by}`]: true };
+  };
+  const rows = f.sortRows(found, q).map((r) => ({ ...r, drilldown: { entries: f.link('/work-logs', { ...params, ...groupOf(r.key) }) } }));
+  if (q.format === 'csv') return { data: rows };
   const start = (q.page - 1) * q.pageSize;
   return {
     data: { from: q.from, to: q.to, group_by: q.group_by, total_hours: total, rows: rows.slice(start, start + q.pageSize) },
@@ -359,5 +428,5 @@ const entriesFor = (tx, employeeId, date) =>
 
 module.exports = {
   LIVE, ENTRY_FIELDS, plain, same, lockDays, assertDate, assertDayTotal, insert, findByClientId, applyCorrection, applyVoid,
-  add, correct, voidEntry, corrections, listForTask, list, summary, entriesFor,
+  add, daysWithWork, correct, voidEntry, corrections, listForTask, list, summary, entriesFor,
 };

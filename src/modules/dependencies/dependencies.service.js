@@ -169,6 +169,17 @@ async function create(user, taskId, body, ctx) {
 
 // ───────────────────────── read ─────────────────────────
 
+/** GET /dependencies?sort= */
+const SORTS = {
+  due_date: (order) => ({ due_date: { sort: order, nulls: 'last' } }),
+  completed_at: (order) => ({ completed_at: { sort: order, nulls: 'last' } }),
+  created_at: (order) => ({ created_at: order }),
+  status: (order) => ({ status: order }),
+  team: (order) => ({ dependency_team: { team_name: order } }),
+  employee: (order) => ({ allocated_employee: { employee_name: order } }),
+  task_number: (order) => ({ main_task: { task_number: order } }),
+};
+
 async function list(user, q) {
   const and = [{ main_task: { deleted_at: null } }];
   switch (q.scope) {
@@ -202,6 +213,12 @@ async function list(user, q) {
   if (q.status) and.push({ status: { in: q.status } });
   if (q.open === 'true') and.push({ status: { in: OPEN } });
   if (q.awaiting_allocation === 'true') and.push({ allocated_employee_id: null, status: { in: OPEN } });
+  if (q.department_id) and.push({ dependency_team: { department_id: q.department_id } });
+  if (q.allocated_employee_id) and.push({ allocated_employee_id: q.allocated_employee_id });
+  if (q.client_id) and.push({ main_task: { client_id: q.client_id } });
+  if (q.project_id) and.push({ main_task: { project_id: q.project_id } });
+  if (q.priority) and.push({ main_task: { priority: { in: q.priority } } });
+  if (q.created_from || q.created_to) and.push({ created_at: tasks.dayRange(q.created_from, q.created_to) });
   if (q.overdue === 'true') and.push({ due_date: { lt: tasks.startOfToday() }, status: { in: OPEN } });
 
   const where = { AND: and };
@@ -209,7 +226,7 @@ async function list(user, q) {
     prisma.task_dependencies.findMany({
       where,
       include,
-      orderBy: [{ due_date: { sort: 'asc', nulls: 'last' } }, { created_at: 'desc' }],
+      orderBy: [SORTS[q.sort](q.order), { created_at: 'desc' }, { dependency_id: 'asc' }],
       ...toPrisma(q),
     }),
     prisma.task_dependencies.count({ where }),

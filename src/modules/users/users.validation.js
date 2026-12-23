@@ -7,6 +7,8 @@ const { zEnum } = require('../../utils/enums');
 
 const apiRole = z.enum(['EMPLOYEE', 'SCRUM_MASTER', 'TEAM_LEAD', 'DEPARTMENT_HEAD', 'MANAGEMENT', 'ADMIN', 'SUPER_ADMIN']);
 
+const dailyReporting = z.boolean().nullable(); // null: as usual for the role
+
 module.exports = {
   list: {
     query: z.object({
@@ -29,6 +31,7 @@ module.exports = {
       role_ids: z.array(id).max(20).optional(),
       primary_role_id: id.optional(), // default: the highest of role_ids
       password: password.optional(),
+      daily_reporting_required: dailyReporting.optional(),
     }),
   },
   update: {
@@ -42,6 +45,7 @@ module.exports = {
         team_id: id.optional().nullable(),
         reporting_manager_id: id.optional().nullable(),
         account_status: zEnum('account_status').optional(),
+        daily_reporting_required: dailyReporting.optional(),
       })
       .refine((v) => Object.keys(v).length > 0, 'At least one field is required'),
   },

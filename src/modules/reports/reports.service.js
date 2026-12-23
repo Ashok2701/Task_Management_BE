@@ -11,20 +11,21 @@ const ApiError = require('../../utils/ApiError');
 const { hasPermission, PERMISSIONS: P } = require('../../config/permissions');
 const { employeeMini } = require('../../utils/sanitize');
 const tasks = require('../tasks/tasks.service');
-const { businessDate, asDate } = require('../../utils/dates');
+const { businessDate, asDate, addDays } = require('../../utils/dates');
 const compliance = require('../submissions/compliance.service');
 const { VERIFYING } = require('../tasks/lifecycle');
+const { label } = require('../../utils/enums');
 const { reportableTeams, uuidList } = require('./reports.scope');
+const f = require('./reports.filters');
 
 const { CLOSED, OPEN_DEP, OPEN_ISSUE, startOfToday } = tasks;
 const toMap = (rows, key) => Object.fromEntries(rows.map((r) => [r[key], r._count._all]));
-const dateOnly = (s) => new Date(`${s}T00:00:00.000Z`);
 
 const ymd = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
 const todayYmd = () => businessDate();
-// Hours and entries count on the day the work was done; voided and system entries never count
-const LOGGED = Prisma.sql`u.entry_type = 'WorkLog' AND u.deleted_at IS NULL`;
-const limit = (q) => (q.page ? Prisma.sql`LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}` : Prisma.empty);
+// Hours and entries count on the day the work was done; voided and system entries and those of deleted tasks never count
+const LOGGED = Prisma.sql`u.entry_type = 'WorkLog' AND u.deleted_at IS NULL AND EXISTS (SELECT 1 FROM tema_nexus.tasks lt WHERE lt.task_id = u.task_id AND lt.deleted_at IS NULL)`;
+const totalsOf = (rows, keys) => Object.fromEntries(keys.map((k) => [k, Math.round(rows.reduce((s, r) => s + Number(r[k] || 0), 0) * 100) / 100]));
 const num = (v) => (v == null ? null : Number(v));
 
 // A task counts as finished on the day it was closed. Older imports only filled
@@ -143,8 +144,8 @@ async function teamDashboard(user, { team_id: teamId }) {
       _count: { _all: true },
       orderBy: { status: 'asc' },
     }),
-    prisma.task_dependencies.count({ where: { ...depTeam, allocated_employee_id: null, status: { in: OPEN_DEP } } }),
-    prisma.task_dependencies.count({ where: { ...depTeam, status: { in: OPEN_DEP }, due_date: { lt: startOfToday() } } }),
+    prisma.task_dependencies.count({ where: { ...depTeam, allocated_employee_id: null, status: { in: OPEN_DEP }, main_task: { deleted_at: null } } }),
+    prisma.task_dependencies.count({ where: { ...depTeam, status: { in: OPEN_DEP }, due_date: { lt: startOfToday() }, main_task: { deleted_at: null } } }),
   ]);
   const { missing_ids: missingIds, ...submissionsToday } = await compliance.dayCounts(businessDate(), memberIds);
   const missingToday = await prisma.employees.findMany({ where: { employee_id: { in: missingIds } }, select: employeeMini, orderBy: { employee_name: 'asc' } });
@@ -164,6 +165,7 @@ async function teamDashboard(user, { team_id: teamId }) {
       by_status: toMap(depsReceived, 'status'),
       awaiting_allocation: depsAwaitingAllocation,
       overdue: depsOverdue,
+      drilldown: Object.fromEntries(['open', 'awaiting_allocation', 'overdue'].map((k) => [k, f.link('/dependencies', { scope: 'team', team_id: teamId, [k]: true })])),
     },
     missing_daily_submission_today: missingToday,
     daily_submissions_today: submissionsToday,
@@ -178,26 +180,31 @@ async function managementDashboard() {
     prisma.$queryRaw`SELECT * FROM tema_nexus.vw_project_progress WHERE project_status = 'Active' ORDER BY average_completion_percent ASC LIMIT 20`,
   ]);
   const crossTeam = await prisma.$queryRaw`
-    SELECT dependency_team, COUNT(*)::int AS open,
-           COUNT(*) FILTER (WHERE status = 'Blocked')::int AS blocked,
-           COUNT(*) FILTER (WHERE due_date < CURRENT_DATE)::int AS overdue
-      FROM tema_nexus.vw_cross_team_dependencies
-     WHERE status NOT IN ('Completed', 'Cancelled')
-     GROUP BY dependency_team ORDER BY open DESC`;
+    SELECT d.dependency_team_id AS team_id, tm.team_name AS dependency_team, COUNT(*)::int AS open,
+           COUNT(*) FILTER (WHERE d.status = 'Blocked')::int AS blocked,
+           COUNT(*) FILTER (WHERE d.due_date < CURRENT_DATE)::int AS overdue
+      FROM tema_nexus.task_dependencies d
+      JOIN tema_nexus.tasks t ON t.task_id = d.main_task_id AND t.deleted_at IS NULL
+      JOIN tema_nexus.teams tm ON tm.team_id = d.dependency_team_id
+     WHERE d.status NOT IN ('Completed', 'Cancelled')
+     GROUP BY 1, 2 ORDER BY open DESC, dependency_team`;
   const [verifying, open, people] = await Promise.all([
     prisma.tasks.count({ where: { deleted_at: null, status: { in: VERIFYING } } }),
     prisma.tasks.count({ where: { deleted_at: null, status: { notIn: CLOSED } } }),
     prisma.employees.findMany({ where: { deleted_at: null, account_status: 'Active' }, select: { employee_id: true } }),
   ]);
   const { missing_ids: _ids, ...submissionsToday } = await compliance.dayCounts(businessDate(), people.map((e) => e.employee_id));
-  const totals = { ...summary, open_tasks: open, pending_verification_tasks: verifying };
+  const totals = { ...summary, open_dependencies: crossTeam.reduce((n, r) => n + r.open, 0), open_tasks: open, pending_verification_tasks: verifying };
   return {
-    summary: { ...totals, task_filter: {}, drilldown: drilldown(totals, {}) },
+    summary: { ...totals, task_filter: {}, drilldown: { ...drilldown(totals, {}), open_dependencies: f.link('/dependencies', { scope: 'all', open: true }) } },
     daily_submissions_today: submissionsToday,
     teams: withDrill(await withOpenCounts(teams), (r) => ({ team_id: r.team_id })),
     clients_with_open_work: withDrill(clients, (r) => ({ client_id: r.client_id })),
     active_projects: withDrill(projects, (r) => ({ project_id: r.project_id })),
-    open_dependencies_by_team: crossTeam,
+    open_dependencies_by_team: crossTeam.map((r) => {
+      const at = { scope: 'team', team_id: r.team_id };
+      return { ...r, drilldown: { open: f.link('/dependencies', { ...at, open: true }), blocked: f.link('/dependencies', { ...at, status: 'Blocked' }), overdue: f.link('/dependencies', { ...at, overdue: true }) } };
+    }),
   };
 }
 
@@ -214,15 +221,31 @@ const GROUP_SQL = {
   source: { key: Prisma.sql`t.source::text`, label: Prisma.sql`t.source::text` },
 };
 
+const TASK_FROM = Prisma.sql`
+    FROM tema_nexus.tasks t
+    LEFT JOIN tema_nexus.teams tm ON tm.team_id = t.team_id
+    LEFT JOIN tema_nexus.clients c ON c.client_id = t.client_id
+    LEFT JOIN tema_nexus.projects p ON p.project_id = t.project_id
+    LEFT JOIN tema_nexus.employees e ON e.employee_id = t.assigned_to`;
+
+/** Links for the counts of taskReport(); each lists exactly the tasks that were counted. */
+function taskReportLinks(user, q, { from, to }, group) {
+  const base = { ...f.taskParams(user, q), ...group };
+  const at = { from: f.since(from), to: f.until(to) };
+  const list = (extra) => f.link('/tasks', { ...base, created_to: at.to, ...extra });
+  return {
+    created: list({ created_from: at.from }),
+    completed: list({ completed_from: at.from, completed_to: at.to }),
+    open: list({ bucket: 'open' }),
+    blocked: list({ bucket: 'open_blocked' }),
+    overdue: list({ bucket: 'overdue' }),
+  };
+}
+
 async function taskReport(user, q) {
-  const teams = reportableTeams(user, q.team_id);
-  const from = q.from || new Date(Date.now() - 30 * 86400000);
-  const to = q.to || new Date();
+  const { from, to } = f.period(q);
   const g = GROUP_SQL[q.group_by];
-  const conds = [Prisma.sql`t.deleted_at IS NULL`, Prisma.sql`t.created_at <= ${to}`];
-  if (teams) conds.push(Prisma.sql`t.team_id IN (${uuidList(teams)})`);
-  if (q.client_id) conds.push(Prisma.sql`t.client_id = ${q.client_id}::uuid`);
-  if (q.project_id) conds.push(Prisma.sql`t.project_id = ${q.project_id}::uuid`);
+  const conds = [...f.taskConds(user, q), Prisma.sql`t.created_at <= ${to}`];
   const rows = await prisma.$queryRaw`
     SELECT ${g.key} AS key, ${g.label} AS label,
       COUNT(*) FILTER (WHERE t.created_at >= ${from})::int AS created,
@@ -234,21 +257,38 @@ async function taskReport(user, q) {
                          AND t.due_date IS NOT NULL AND ${DONE_AT}::date <= t.due_date)::int AS completed_on_time,
       ROUND(AVG(EXTRACT(EPOCH FROM (${DONE_AT} - t.created_at)) / 86400)
         FILTER (WHERE t.status = 'Completed' AND ${DONE_AT} BETWEEN ${from} AND ${to})::numeric, 2)::float AS avg_cycle_days
-    FROM tema_nexus.tasks t
-    LEFT JOIN tema_nexus.teams tm ON tm.team_id = t.team_id
-    LEFT JOIN tema_nexus.clients c ON c.client_id = t.client_id
-    LEFT JOIN tema_nexus.projects p ON p.project_id = t.project_id
-    LEFT JOIN tema_nexus.employees e ON e.employee_id = t.assigned_to
-    WHERE ${Prisma.join(conds, ' AND ')}
-    GROUP BY 1, 2 ORDER BY open DESC, label ASC`;
-  return { from, to, group_by: q.group_by, rows };
+    ${TASK_FROM}
+    WHERE ${f.and(conds)}
+    GROUP BY 1, 2 ORDER BY open DESC, label ASC, 1`;
+  return {
+    from, to, group_by: q.group_by,
+    totals: { ...totalsOf(rows, ['created', 'completed', 'open', 'blocked', 'overdue', 'completed_on_time']), drilldown: taskReportLinks(user, q, { from, to }) },
+    rows: rows.map((r) => ({ ...r, drilldown: taskReportLinks(user, q, { from, to }, f.GROUP_PARAMS[q.group_by](r.key)) })),
+  };
 }
 
+function dependencyLinks(q, { from, to }, teamId) {
+  const list = (extra) => f.link('/dependencies', {
+    scope: 'team', team_id: teamId || q.team_id, department_id: q.department_id, allocated_employee_id: f.assignee(q), client_id: q.client_id, project_id: q.project_id,
+    status: q.status, priority: q.priority, created_from: f.since(from), created_to: f.until(to), ...extra,
+  });
+  const only = (status) => (!q.status || q.status.includes(status) ? list({ status }) : null);
+  return {
+    received: list(), completed: only('Completed'), open: list({ open: true }), blocked: only('Blocked'),
+    awaiting_allocation: list({ awaiting_allocation: true }), overdue: list({ overdue: true }),
+  };
+}
+
+/** Dependencies raised in the period, per receiving team. client, project and priority are those of the main task. */
 async function dependencyReport(user, q) {
+  const { from, to } = f.period(q);
   const teams = reportableTeams(user, q.team_id);
-  const from = q.from || new Date(Date.now() - 30 * 86400000);
-  const to = q.to || new Date();
-  const teamCond = teams ? Prisma.sql`AND d.dependency_team_id IN (${uuidList(teams)})` : Prisma.empty;
+  const { status, ...ofTask } = q;
+  const conds = [Prisma.sql`t.deleted_at IS NULL`, Prisma.sql`d.created_at BETWEEN ${from} AND ${to}`, ...f.taskAttributes(ofTask)];
+  if (teams) conds.push(Prisma.sql`d.dependency_team_id IN (${uuidList(teams)})`);
+  if (q.department_id) conds.push(Prisma.sql`tm.department_id = ${q.department_id}::uuid`);
+  if (f.assignee(q)) conds.push(Prisma.sql`d.allocated_employee_id = ${f.assignee(q)}::uuid`);
+  if (status) conds.push(Prisma.sql`d.status::text IN (${Prisma.join(status.map(label))})`);
   const rows = await prisma.$queryRaw`
     SELECT tm.team_id, tm.team_name AS team,
       COUNT(*)::int AS received,
@@ -262,29 +302,45 @@ async function dependencyReport(user, q) {
     FROM tema_nexus.task_dependencies d
     JOIN tema_nexus.teams tm ON tm.team_id = d.dependency_team_id
     JOIN tema_nexus.tasks t ON t.task_id = d.main_task_id
-    WHERE t.deleted_at IS NULL AND d.created_at BETWEEN ${from} AND ${to} ${teamCond}
-    GROUP BY tm.team_id, tm.team_name ORDER BY received DESC`;
-  return { from, to, rows };
+    WHERE ${f.and(conds)}
+    GROUP BY tm.team_id, tm.team_name ORDER BY received DESC, team`;
+  return {
+    from, to,
+    totals: { ...totalsOf(rows, ['received', 'completed', 'open', 'blocked', 'awaiting_allocation', 'overdue']), drilldown: dependencyLinks(q, { from, to }) },
+    rows: rows.map((r) => ({ ...r, drilldown: dependencyLinks(q, { from, to }, r.team_id) })),
+  };
 }
 
-async function submissionReport(user, q) {
+const dayFilter = (q) => ({ gte: asDate(q.from), lte: asDate(q.to) });
+
+/** Active employees of the report's scope and filters. */
+async function reportPeople(user, q) {
   const teams = reportableTeams(user, q.team_id);
-  const from = dateOnly(q.from);
-  const to = dateOnly(q.to);
-  if (to < from) throw ApiError.badRequest('"to" must be on or after "from"');
-  const teamCond = teams ? Prisma.sql`AND e.team_id IN (${uuidList(teams)})` : Prisma.empty;
-  const rows = await prisma.$queryRaw`
+  const people = await prisma.employees.findMany({
+    where: { AND: [{ account_status: 'Active', deleted_at: null }, ...(teams ? [{ team_id: { in: teams } }] : []), ...f.employeeFilters(q, dayFilter(q))] },
+    select: { employee_id: true },
+  });
+  return people.map((p) => p.employee_id);
+}
+
+/** Days submitted and hours per person. People who do not have to report are listed only if they did something. */
+async function submissionReport(user, q) {
+  if (q.to < q.from) throw ApiError.badRequest('"to" must be on or after "from"');
+  const ids = await reportPeople(user, q);
+  const all = ids.length ? await prisma.$queryRaw`
     SELECT e.employee_id, e.employee_name, tm.team_name AS team,
       COUNT(s.submission_id)::int AS days_submitted,
-      (${to}::date - ${from}::date + 1)::int AS days_in_range,
+      (${q.to}::date - ${q.from}::date + 1)::int AS days_in_range,
       MAX(s.submission_date) AS last_submission_date,
       COALESCE((SELECT SUM(u.hours_spent) FROM tema_nexus.task_updates u
-                 WHERE u.employee_id = e.employee_id AND ${LOGGED} AND u.work_date BETWEEN ${from}::date AND ${to}::date), 0)::float AS hours_logged
+                 WHERE u.employee_id = e.employee_id AND ${LOGGED} AND u.work_date BETWEEN ${q.from}::date AND ${q.to}::date), 0)::float AS hours_logged,
+      ${await compliance.requiredSql()} AS daily_reporting_required
     FROM tema_nexus.employees e
     LEFT JOIN tema_nexus.teams tm ON tm.team_id = e.team_id
-    LEFT JOIN tema_nexus.daily_submissions s ON s.employee_id = e.employee_id AND s.submission_date BETWEEN ${from}::date AND ${to}::date
-    WHERE e.account_status = 'Active' AND e.deleted_at IS NULL ${teamCond}
-    GROUP BY e.employee_id, e.employee_name, tm.team_name ORDER BY tm.team_name NULLS LAST, e.employee_name`;
+    LEFT JOIN tema_nexus.daily_submissions s ON s.employee_id = e.employee_id AND s.submission_date BETWEEN ${q.from}::date AND ${q.to}::date
+    WHERE e.employee_id IN (${uuidList(ids)})
+    GROUP BY e.employee_id, e.employee_name, tm.team_name ORDER BY tm.team_name NULLS LAST, e.employee_name, e.employee_id` : [];
+  const rows = all.filter((r) => r.daily_reporting_required || r.days_submitted || r.hours_logged);
   // working days with a submission due, by the same rules as /submissions/status
   const due = new Map(compliance.summarise(await compliance.dailyStatus({ from: q.from, to: q.to, employeeIds: rows.map((r) => r.employee_id) })).map((e) => [e.employee_id, e]));
   return {
@@ -292,31 +348,34 @@ async function submissionReport(user, q) {
     to: q.to,
     rows: rows.map((r) => {
       const e = due.get(r.employee_id);
-      return { ...r, expected_days: e?.expected_days ?? 0, days_missing: e?.missing ?? 0, days_on_leave: e?.on_leave ?? 0, days_exempt: e?.exempt ?? 0 };
+      const at = { employee_id: r.employee_id, from: q.from, to: q.to };
+      return {
+        ...r, expected_days: e?.expected_days ?? 0, days_missing: e?.missing ?? 0, days_on_leave: e?.on_leave ?? 0, days_exempt: e?.exempt ?? 0,
+        drilldown: { days_submitted: f.link('/submissions', at), days_missing: f.link('/submissions/status', { ...at, status: compliance.NOT_SUBMITTED }), hours_logged: f.link('/work-logs', at) },
+      };
     }),
   };
 }
 
-/** Daily work updates (vw_daily_work_updates), scoped to the user's teams. */
+/** Daily work updates (vw_daily_work_updates), scoped to the user's teams. client and project: days with work on them. */
 async function dailyUpdates(user, q) {
-  const teams = reportableTeams(user, q.team_id);
-  const from = dateOnly(q.from);
-  const to = dateOnly(q.to);
-  const teamCond = teams
-    ? Prisma.sql`AND v.employee_id IN (SELECT employee_id FROM tema_nexus.employees WHERE team_id IN (${uuidList(teams)}))`
-    : Prisma.empty;
-  const empCond = q.employee_id ? Prisma.sql`AND v.employee_id = ${q.employee_id}::uuid` : Prisma.empty;
-  const where = Prisma.sql`WHERE v.submission_date BETWEEN ${from}::date AND ${to}::date ${teamCond} ${empCond}`;
-  const [{ total }] = await prisma.$queryRaw`SELECT COUNT(*)::int AS total FROM tema_nexus.vw_daily_work_updates v ${where}`;
+  if (q.to < q.from) throw ApiError.badRequest('"to" must be on or after "from"');
+  const conds = [Prisma.sql`v.submission_date BETWEEN ${q.from}::date AND ${q.to}::date`, ...f.employeeScope(user, q)];
+  if (q.employee_id) conds.push(Prisma.sql`v.employee_id = ${q.employee_id}::uuid`);
+  if (q.client_id || q.project_id) {
+    conds.push(Prisma.sql`EXISTS (SELECT 1 FROM tema_nexus.task_updates u JOIN tema_nexus.tasks t ON t.task_id = u.task_id
+      WHERE u.employee_id = v.employee_id AND u.work_date = v.submission_date AND ${LOGGED} AND ${f.and(f.taskAttributes({ client_id: q.client_id, project_id: q.project_id }))})`);
+  }
+  const source = Prisma.sql`FROM tema_nexus.vw_daily_work_updates v JOIN tema_nexus.employees e ON e.employee_id = v.employee_id WHERE ${f.and(conds)}`;
+  const [{ total }] = await prisma.$queryRaw`SELECT COUNT(*)::int AS total ${source}`;
   const base = await prisma.$queryRaw`
-    SELECT v.*,
+    SELECT * FROM (SELECT v.*,
       COALESCE((SELECT SUM(u.hours_spent) FROM tema_nexus.task_updates u
                  WHERE u.employee_id = v.employee_id AND ${LOGGED} AND u.work_date = v.submission_date), 0)::float AS hours_logged,
       (SELECT COUNT(DISTINCT u.task_id) FROM tema_nexus.task_updates u
                  WHERE u.employee_id = v.employee_id AND ${LOGGED} AND u.work_date = v.submission_date)::int AS tasks_updated
-      FROM tema_nexus.vw_daily_work_updates v
-     ${where}
-     ORDER BY v.submission_date DESC, v.team_name NULLS LAST, v.employee_name ${limit(q)}`;
+      ${source}) r
+     ${f.orderBy(q, Prisma.sql`r.submission_date DESC, r.team_name NULLS LAST, r.employee_name, r.submission_id`)} ${f.limit(q)}`;
   const outlook = await employeeOutlook([...new Set(base.map((r) => r.employee_id))]);
   const rows = base.map((r) => {
     const o = outlook.get(r.employee_id) || { planned: [], blocked: [] };
@@ -371,7 +430,7 @@ async function employeeOutlook(employeeIds, perEmployee = 10) {
  *  remaining_hours reported on the task (task_planning.remaining_hours), else
  *  estimated_hours × (100 − % complete). Tasks with neither are counted as unestimated.
  */
-async function workloadRows(employeeIds) {
+async function workloadRows(employeeIds, taskConds = []) {
   if (employeeIds && !employeeIds.length) return [];
   const empCond = employeeIds ? Prisma.sql`AND e.employee_id IN (${uuidList(employeeIds)})` : Prisma.empty;
   return prisma.$queryRaw`
@@ -387,12 +446,11 @@ async function workloadRows(employeeIds) {
                  WHERE u.employee_id = e.employee_id AND ${LOGGED} AND u.work_date > CURRENT_DATE - 7), 0)::float AS hours_logged_last_7_days
       FROM tema_nexus.employees e
       LEFT JOIN tema_nexus.teams tm ON tm.team_id = e.team_id
-      LEFT JOIN tema_nexus.tasks t ON t.assigned_to = e.employee_id AND t.deleted_at IS NULL
-                                  AND t.status NOT IN ('Completed', 'Cancelled', 'Draft')
+      LEFT JOIN tema_nexus.tasks t ON ${f.and([Prisma.sql`t.assigned_to = e.employee_id AND t.deleted_at IS NULL AND t.status NOT IN ('Completed', 'Cancelled', 'Draft')`, ...taskConds])}
       LEFT JOIN tema_nexus.task_planning p ON p.task_id = t.task_id
      WHERE e.deleted_at IS NULL AND e.account_status = 'Active' ${empCond}
      GROUP BY e.employee_id, e.employee_name, tm.team_name
-     ORDER BY remaining_effort_hours DESC, open_tasks DESC, e.employee_name`;
+     ORDER BY remaining_effort_hours DESC, open_tasks DESC, e.employee_name, e.employee_id`;
 }
 
 const HOURS_PER_DAY = 8;
@@ -406,14 +464,26 @@ const WORKLOAD_FIELDS = (w) => ({
   hours_logged_last_7_days: w.hours_logged_last_7_days ?? 0,
 });
 
+/** Open work per person. With a task filter only people who have such tasks are listed. */
 async function workload(user, q) {
-  const teams = reportableTeams(user, q.team_id);
-  let ids = null;
-  if (teams) {
-    ids = (await prisma.employees.findMany({ where: { team_id: { in: teams }, deleted_at: null }, select: { employee_id: true } })).map((e) => e.employee_id);
-  }
-  const rows = (await workloadRows(ids)).map((w) => ({ employee_id: w.employee_id, employee_name: w.employee_name, team_name: w.team_name, ...WORKLOAD_FIELDS(w), overdue_open_tasks: w.overdue_open_tasks }));
-  return { hours_per_day: HOURS_PER_DAY, rows };
+  const people = await prisma.$queryRaw`
+    SELECT e.employee_id FROM tema_nexus.employees e
+     WHERE ${f.and([Prisma.sql`e.deleted_at IS NULL`, ...f.employeeScope(user, q), ...(f.assignee(q) ? [Prisma.sql`e.employee_id = ${f.assignee(q)}::uuid`] : [])])}`;
+  const ofTask = [...f.taskAttributes(q), ...f.createdIn(q)];
+  const rows = (await workloadRows(people.map((e) => e.employee_id), ofTask))
+    .filter((w) => !ofTask.length || w.open_tasks)
+    .map((w) => {
+      const list = (extra) => f.link('/tasks', { ...f.taskParams(user, q), view: undefined, team_id: undefined, department_id: undefined, assigned_to: w.employee_id, created_from: f.since(q.from), created_to: f.until(q.to), ...extra });
+      const today = businessDate();
+      return {
+        employee_id: w.employee_id, employee_name: w.employee_name, team_name: w.team_name, ...WORKLOAD_FIELDS(w), overdue_open_tasks: w.overdue_open_tasks,
+        drilldown: {
+          open_tasks: list({ bucket: 'active' }), unestimated_open_tasks: list({ bucket: 'active', no_effort: true }), overdue_open_tasks: list({ bucket: 'active', overdue: true }),
+          hours_logged_last_7_days: f.link('/work-logs', { employee_id: w.employee_id, from: addDays(today, -6), to: today }),
+        },
+      };
+    });
+  return { hours_per_day: HOURS_PER_DAY, totals: totalsOf(rows, ['open_tasks', 'overdue_open_tasks', 'estimated_open_tasks', 'unestimated_open_tasks', 'remaining_effort_hours', 'hours_logged_last_7_days']), rows };
 }
 
 // ───────────────────────── department dashboard ─────────────────────────
@@ -463,12 +533,17 @@ async function departmentDashboard(user, { department_id: deptId }) {
 
 /** Day-by-day activity: tasks created and completed, daily submissions, task updates, hours. */
 async function trends(user, q) {
-  const teams = reportableTeams(user, q.team_id);
   const to = q.to || todayYmd();
   const from = q.from || ymd(new Date(new Date(`${to}T00:00:00Z`).getTime() - 29 * 86400000));
   if (to < from) throw ApiError.badRequest('"to" must be on or after "from"');
-  const taskTeam = teams ? Prisma.sql`AND t.team_id IN (${uuidList(teams)})` : Prisma.empty;
-  const empTeam = teams ? Prisma.sql`AND e.team_id IN (${uuidList(teams)})` : Prisma.empty;
+  const ofTask = f.taskAttributes({ client_id: q.client_id, project_id: q.project_id, priority: q.priority });
+  const person = [...f.employeeScope(user, q), ...(q.employee_id ? [Prisma.sql`e.employee_id = ${q.employee_id}::uuid`] : [])];
+  const taskTeam = Prisma.sql`AND ${f.and([...f.taskScope(user, q), ...ofTask, ...(q.employee_id ? [Prisma.sql`t.assigned_to = ${q.employee_id}::uuid`] : [])])}`;
+  const entry = Prisma.sql`AND ${f.and([...person, ...ofTask])}`;
+  // for a client or project: the daily reports of days with work on it
+  const empTeam = Prisma.sql`AND ${f.and([...person, ...(ofTask.length
+    ? [Prisma.sql`EXISTS (SELECT 1 FROM tema_nexus.task_updates u JOIN tema_nexus.tasks t ON t.task_id = u.task_id WHERE u.employee_id = s.employee_id AND u.work_date = s.submission_date AND ${LOGGED} AND ${f.and(ofTask)})`]
+    : [])])}`;
   const rows = await prisma.$queryRaw`
     WITH days AS (SELECT d::date AS day FROM generate_series(${from}::date, ${to}::date, interval '1 day') d),
     created AS (SELECT t.created_at::date AS day, COUNT(*)::int AS n FROM tema_nexus.tasks t
@@ -480,8 +555,8 @@ async function trends(user, q) {
                JOIN tema_nexus.employees e ON e.employee_id = s.employee_id
               WHERE s.submission_date BETWEEN ${from}::date AND ${to}::date ${empTeam} GROUP BY 1),
     upd AS (SELECT u.work_date AS day, COUNT(*)::int AS n, COALESCE(SUM(u.hours_spent), 0)::float AS hours
-              FROM tema_nexus.task_updates u JOIN tema_nexus.employees e ON e.employee_id = u.employee_id
-             WHERE ${LOGGED} AND u.work_date BETWEEN ${from}::date AND ${to}::date ${empTeam} GROUP BY 1)
+              FROM tema_nexus.task_updates u JOIN tema_nexus.employees e ON e.employee_id = u.employee_id JOIN tema_nexus.tasks t ON t.task_id = u.task_id
+             WHERE ${LOGGED} AND u.work_date BETWEEN ${from}::date AND ${to}::date ${entry} GROUP BY 1)
     SELECT to_char(d.day, 'YYYY-MM-DD') AS date,
            COALESCE(created.n, 0) AS tasks_created, COALESCE(completed.n, 0) AS tasks_completed,
            COALESCE(subs.n, 0) AS daily_submissions, COALESCE(upd.n, 0) AS task_updates,
@@ -500,10 +575,28 @@ async function trends(user, q) {
     (acc, k) => ({ ...acc, [k]: rows.reduce((sum, r) => sum + Number(r[k] || 0), 0) }),
     {}
   );
-  return { from, to, last_activity_date: last?.last_activity_date || null, totals, rows };
+  const { status: _s, ...params } = f.taskParams(user, q);
+  const who = { view: params.view, employee_id: q.employee_id, team_id: q.team_id, department_id: q.department_id, client_id: q.client_id, project_id: q.project_id, priority: q.priority };
+  const links = (a, b) => ({
+    tasks_created: f.link('/tasks', { ...params, created_from: a, created_to: b }),
+    tasks_completed: f.link('/tasks', { ...params, completed_from: a, completed_to: b }),
+    daily_submissions: f.link('/submissions', { ...who, from: a, to: b }),
+    task_updates: f.link('/work-logs', { ...who, from: a, to: b }),
+    hours_logged: f.link('/work-logs', { ...who, from: a, to: b }),
+  });
+  return { from, to, last_activity_date: last?.last_activity_date || null, totals: { ...totals, drilldown: links(from, to) }, rows: rows.map((r) => ({ ...r, drilldown: links(r.date, r.date) })) };
 }
 
 // ───────────────────────── client-wise daily standup ─────────────────────────
+
+function standupLinks(user, q, clientId, date) {
+  const list = (extra) => f.link('/tasks', { ...f.taskParams(user, q), ...f.GROUP_PARAMS.client(clientId), ...extra });
+  return {
+    open_tasks: list({ bucket: 'open' }), in_progress_tasks: list({ bucket: 'in_progress' }), blocked_tasks: list({ bucket: 'open_blocked' }),
+    completed_on_day: list({ completed_from: date, completed_to: date }),
+    ...(date === businessDate() ? { overdue_tasks: list({ bucket: 'overdue' }) } : {}), // overdue on another day has no list
+  };
+}
 
 /**
  * One block per client for a given day: what was worked on (task updates that day, or tasks
@@ -511,12 +604,8 @@ async function trends(user, q) {
  * blocked or overdue, who worked on it, and what is due next.
  */
 async function clientStandup(user, q) {
-  const teams = reportableTeams(user, q.team_id);
   const date = q.date || todayYmd();
-  const conds = [Prisma.sql`t.deleted_at IS NULL`];
-  if (teams) conds.push(Prisma.sql`t.team_id IN (${uuidList(teams)})`);
-  if (q.client_id) conds.push(Prisma.sql`t.client_id = ${q.client_id}::uuid`);
-  const where = Prisma.join(conds, ' AND ');
+  const where = f.and(f.taskConds(user, q));
 
   const summary = await prisma.$queryRaw`
     SELECT t.client_id, COALESCE(c.client_name, 'No client') AS client_name,
@@ -581,6 +670,7 @@ async function clientStandup(user, q) {
         due_next_7_days: c.due_next_7_days,
       },
       task_filter: c.client_id ? { client_id: c.client_id } : { no_client: 'true' },
+      drilldown: standupLinks(user, q, c.client_id, date),
       employees: [...c.employees.values()],
       worked_on: c.worked_on,
       blockers: c.worked_on.filter((t) => t.blocked).map((t) => ({ task_number: t.task_number, task_title: t.task_title, employee_name: t.employee_name, blocker_reason: t.blocker_reason })),
@@ -594,44 +684,80 @@ async function clientStandup(user, q) {
 }
 
 
-/** Org-level summaries straight from the views (Management/Admin). */
-const clientSummary = async () => ({ rows: await prisma.$queryRaw`SELECT * FROM tema_nexus.vw_client_task_summary ORDER BY client_name` });
-const projectProgress = async () => ({ rows: await prisma.$queryRaw`SELECT * FROM tema_nexus.vw_project_progress ORDER BY client_name, project_name` });
+const COUNTS = Prisma.sql`
+      COUNT(t.task_id)::int AS total_tasks,
+      COUNT(t.task_id) FILTER (WHERE t.status = 'Completed')::int AS completed_tasks,
+      COUNT(t.task_id) FILTER (WHERE t.status NOT IN ('Completed', 'Cancelled'))::int AS open_tasks,
+      COUNT(t.task_id) FILTER (WHERE t.status = 'In Progress')::int AS in_progress_tasks,
+      COUNT(t.task_id) FILTER (WHERE t.is_blocked OR t.status = 'Blocked')::int AS blocked_tasks,
+      COUNT(t.task_id) FILTER (WHERE t.status NOT IN ('Completed', 'Cancelled') AND t.due_date < CURRENT_DATE)::int AS overdue_tasks`;
+const COUNT_KEYS = ['total_tasks', 'completed_tasks', 'open_tasks', 'in_progress_tasks', 'blocked_tasks', 'overdue_tasks'];
+/** Task filters narrow the tasks that are counted; rows left with none are then dropped. */
+const narrowsTasks = (q) => ['team_id', 'department_id', 'employee_id', 'assigned_to', 'status', 'priority', 'from', 'to'].some((k) => q[k]);
+function countRows(user, q, rows, group) {
+  const filters = { ...f.taskParams(user, q), created_from: f.since(q.from), created_to: f.until(q.to) };
+  return {
+    totals: totalsOf(rows, COUNT_KEYS),
+    rows: rows.map((r) => {
+      const params = { ...filters, ...group(r) };
+      return { ...r, drilldown: Object.fromEntries(COUNT_KEYS.map((k) => [k, f.link('/tasks', { ...params, bucket: BUCKET_OF[k] })])) };
+    }),
+  };
+}
 
+/** Tasks per client. The period is that of the task's creation. */
+async function clientSummary(user, q) {
+  const { client_id: clientId, ...ofTask } = q;
+  const rows = await prisma.$queryRaw`
+    SELECT c.client_id, c.client_name, ${COUNTS}
+      FROM tema_nexus.clients c LEFT JOIN tema_nexus.tasks t ON t.client_id = c.client_id AND ${f.and([...f.taskConds(user, ofTask), ...f.createdIn(q)])}
+     WHERE ${clientId ? Prisma.sql`c.client_id = ${clientId}::uuid` : Prisma.sql`TRUE`}
+     GROUP BY c.client_id, c.client_name ORDER BY c.client_name, c.client_id`;
+  return countRows(user, q, rows.filter((r) => r.total_tasks || !(narrowsTasks(q) || q.project_id)), (r) => ({ client_id: r.client_id }));
+}
+
+/** Tasks and average completion per project. The period is that of the task's creation. */
+async function projectProgress(user, q) {
+  const { client_id: clientId, project_id: projectId, project_status: projectStatus, ...ofTask } = q;
+  const conds = [];
+  if (clientId) conds.push(Prisma.sql`p.client_id = ${clientId}::uuid`);
+  if (projectId) conds.push(Prisma.sql`p.project_id = ${projectId}::uuid`);
+  if (projectStatus) conds.push(Prisma.sql`p.project_status = ${projectStatus}`);
+  const rows = await prisma.$queryRaw`
+    SELECT p.project_id, p.project_code, p.project_name, p.project_status, c.client_name, ${COUNTS},
+           COALESCE(ROUND(AVG(t.percentage_completed), 2), 0)::float AS average_completion_percent
+      FROM tema_nexus.projects p JOIN tema_nexus.clients c ON c.client_id = p.client_id
+      LEFT JOIN tema_nexus.tasks t ON t.project_id = p.project_id AND ${f.and([...f.taskConds(user, ofTask), ...f.createdIn(q)])}
+     WHERE ${f.and(conds)}
+     GROUP BY p.project_id, p.project_code, p.project_name, p.project_status, c.client_name ORDER BY c.client_name, p.project_name, p.project_id`;
+  return countRows(user, { ...q, client_id: undefined }, rows.filter((r) => r.total_tasks || !narrowsTasks(q)), (r) => ({ project_id: r.project_id }));
+}
+
+/** Tasks assigned to each employee of the teams. team and department are the employee's; the period is that of the task's creation. */
 async function employeeSummary(user, q) {
-  const teams = reportableTeams(user, q.team_id);
-  const where = teams
-    ? Prisma.sql`WHERE employee_id IN (SELECT employee_id FROM tema_nexus.employees WHERE team_id IN (${uuidList(teams)}))`
-    : Prisma.empty;
-  return { rows: await prisma.$queryRaw`SELECT * FROM tema_nexus.vw_employee_task_summary ${where} ORDER BY team_name NULLS LAST, employee_name` };
+  const conds = [Prisma.sql`e.deleted_at IS NULL`, ...f.employeeScope(user, q)];
+  if (f.assignee(q)) conds.push(Prisma.sql`e.employee_id = ${f.assignee(q)}::uuid`);
+  const ofTask = [...f.taskAttributes(q), ...f.createdIn(q)];
+  const rows = await prisma.$queryRaw`
+    SELECT e.employee_id, e.employee_name, e.email, tm.team_name, ${COUNTS}
+      FROM tema_nexus.employees e LEFT JOIN tema_nexus.teams tm ON tm.team_id = e.team_id
+      LEFT JOIN tema_nexus.tasks t ON ${f.and([Prisma.sql`t.assigned_to = e.employee_id AND t.deleted_at IS NULL`, ...ofTask])}
+     WHERE ${f.and(conds)}
+     GROUP BY e.employee_id, e.employee_name, e.email, tm.team_name ORDER BY tm.team_name NULLS LAST, e.employee_name, e.employee_id`;
+  return countRows(user, q, rows.filter((r) => r.total_tasks || !ofTask.length), (r) => ({ view: undefined, team_id: undefined, department_id: undefined, assigned_to: r.employee_id }));
 }
 
 /** Task creation / closure / status-change history (vw_task_creation_closure_history). */
 async function taskHistory(user, q) {
-  const teams = reportableTeams(user, q.team_id);
-  const from = q.from || new Date(Date.now() - 30 * 86400000);
-  const to = q.to || new Date();
-  const teamCond = teams
-    ? Prisma.sql`AND v.task_id IN (SELECT task_id FROM tema_nexus.tasks WHERE team_id IN (${uuidList(teams)}))`
-    : Prisma.empty;
-  const where = Prisma.sql`WHERE COALESCE(v.changed_at, v.created_at) BETWEEN ${from} AND ${to} ${teamCond}`;
+  const { from, to } = f.period(q);
+  const [, ...narrow] = f.taskConds(user, q); // the history also keeps deleted tasks
+  const where = Prisma.sql`WHERE COALESCE(v.changed_at, v.created_at) BETWEEN ${from} AND ${to}
+    ${narrow.length ? Prisma.sql`AND v.task_id IN (SELECT t.task_id FROM tema_nexus.tasks t WHERE ${f.and(narrow)})` : Prisma.empty}`;
   const [{ total }] = await prisma.$queryRaw`SELECT COUNT(*)::int AS total FROM tema_nexus.vw_task_creation_closure_history v ${where}`;
   const rows = await prisma.$queryRaw`
-    SELECT v.* FROM tema_nexus.vw_task_creation_closure_history v ${where}
-     ORDER BY COALESCE(v.changed_at, v.created_at) DESC ${q.page ? limit(q) : Prisma.sql`LIMIT 5000`}`;
+    SELECT r.* FROM (SELECT v.* FROM tema_nexus.vw_task_creation_closure_history v ${where}) r
+     ${f.orderBy(q, Prisma.sql`COALESCE(r.changed_at, r.created_at) DESC, r.task_number, r.new_status`)} ${q.page || q.format === 'csv' ? f.limit(q) : Prisma.sql`LIMIT 5000`}`;
   return { from, to, total, rows };
-}
-
-function toCsv(rows) {
-  if (!rows.length) return '';
-  const cols = Object.keys(rows[0]);
-  const esc = (v) => {
-    if (v == null) return '';
-    let s = v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // CSV/formula injection guard
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
 }
 
 module.exports = {
@@ -650,5 +776,5 @@ module.exports = {
   projectProgress,
   employeeSummary,
   taskHistory,
-  toCsv,
+  reportPeople,
 };

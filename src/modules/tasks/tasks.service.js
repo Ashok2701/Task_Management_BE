@@ -20,10 +20,11 @@ const { fingerprint, similarity } = require('../../utils/text');
 const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeMini, teamMini, clientMini, projectMini } = require('../../utils/sanitize');
 const { hasPermission, PERMISSIONS } = require('../../config/permissions');
-const { taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, taskCreateTeamIds } = require('../../utils/scope');
+const { taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, taskCreateTeamIds, reportingTasks } = require('../../utils/scope');
 const { label } = require('../../utils/enums');
 const settings = require('../../services/settings.service');
 const lifecycle = require('./lifecycle');
+const { businessDate, asDate, dayStart, dayEnd } = require('../../utils/dates');
 
 const { EVENTS } = notifications;
 const { CLOSED, OPEN_DEP, canClose, isAssignee } = lifecycle;
@@ -141,17 +142,15 @@ const BUCKETS = {
   new: () => ({ status: 'New' }),
   on_hold: () => ({ status: 'On_Hold' }),
   blocked: () => ({ OR: [{ is_blocked: true }, { status: 'Blocked' }] }),
+  active: () => ({ status: { notIn: [...CLOSED, 'Draft'] } }), // workload: drafts are nobody's work yet
+  open_blocked: () => ({ status: { notIn: CLOSED }, OR: [{ is_blocked: true }, { status: 'Blocked' }] }),
   overdue: () => ({ due_date: { lt: startOfToday() }, status: { notIn: CLOSED } }),
   pending_verification: () => ({ status: { in: lifecycle.VERIFYING } }),
 };
 
-function startOfToday() {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  return d;
-}
+/** Today as a `date` value, the same day as CURRENT_DATE in the database (see config/prisma). */
+const startOfToday = () => asDate(businessDate());
 
-/** Loads a task with what is needed for authorisation checks. */
 async function loadTask(id, tx = prisma) {
   const task = await tx.tasks.findUnique({
     where: { task_id: id },
@@ -450,6 +449,19 @@ async function create(user, body, ctx) {
 
 // ───────────────────────── read ─────────────────────────
 
+const column = (name) => (order) => [{ [name]: order }];
+const emptyLast = (name) => (order) => [{ [name]: { sort: order, nulls: 'last' } }];
+const byName = (relation, name) => (order) => [{ [relation]: { [name]: order } }];
+/** GET /tasks?sort= */
+const SORTS = {
+  ...Object.fromEntries(['created_at', 'updated_at', 'task_date', 'priority', 'task_number', 'task_title', 'status', 'percentage_completed'].map((c) => [c, column(c)])),
+  ...Object.fromEntries(['due_date', 'closed_at'].map((c) => [c, emptyLast(c)])),
+  assignee: byName('assignee', 'employee_name'),
+  team: byName('team', 'team_name'),
+  client: byName('client', 'client_name'),
+  project: byName('project', 'project_name'),
+};
+
 async function list(user, q) {
   const and = [taskVisibilityWhere(user)];
   if (q.status) and.push({ status: { in: q.status } });
@@ -462,6 +474,14 @@ async function list(user, q) {
   if (q.department_id) and.push({ team: { department_id: q.department_id } });
   if (q.no_team) and.push({ team_id: null });
   if (q.no_client) and.push({ client_id: null });
+  if (q.no_project) and.push({ project_id: null });
+  if (q.unassigned) and.push({ assigned_to: null });
+  if (q.no_estimate) and.push({ OR: [{ planning: null }, { planning: { estimated_hours: null } }] });
+  if (q.no_effort) and.push({ OR: [{ planning: null }, { planning: { estimated_hours: null, remaining_hours: null } }] });
+  if (q.worked_from || q.worked_to) {
+    const work_date = { ...(q.worked_from && { gte: asDate(q.worked_from) }), ...(q.worked_to && { lte: asDate(q.worked_to) }) };
+    and.push({ task_updates: { some: { entry_type: 'WorkLog', deleted_at: null, work_date } } });
+  }
   if (q.q) {
     and.push({
       OR: [
@@ -500,6 +520,9 @@ async function list(user, q) {
     case 'dependencies':
       and.push({ task_dependencies: { some: { OR: [{ allocated_employee_id: user.id }, { assigned_by: user.id }] } } });
       break;
+    case 'reporting':
+      and.push(reportingTasks(user));
+      break;
     case 'verification':
       and.push({ OR: [{ created_by: user.id }, { reviewer_id: user.id }], status: { in: ['Ready_for_Testing', 'Testing'] } });
       break;
@@ -518,10 +541,8 @@ async function list(user, q) {
   }
 
   const where = { AND: and };
-  const orderBy =
-    ['due_date', 'closed_at'].includes(q.sort)
-      ? [{ [q.sort]: { sort: q.order, nulls: 'last' } }, { created_at: 'desc' }]
-      : [{ [q.sort]: q.order }, ...(q.sort === 'created_at' ? [] : [{ created_at: 'desc' }])];
+  // task_id last: many imported tasks share a creation time, and a page must not repeat or skip one
+  const orderBy = [...SORTS[q.sort](q.order), ...(q.sort === 'created_at' ? [] : [{ created_at: 'desc' }]), { task_id: 'asc' }];
 
   const [items, total] = await prisma.$transaction([
     prisma.tasks.findMany({ where, include: listInclude, orderBy, ...toPrisma(q) }),
@@ -552,10 +573,11 @@ async function attachPermissions(user, rows) {
 const myTeams = (user) => [...new Set([user.teamId, ...(user.viewTeamIds || [])].filter(Boolean))];
 const claimTeams = (user) => [...new Set([user.teamId, ...(user.managedTeamIds || [])].filter(Boolean))];
 
-/** Whole days, both ends included, for a timestamp column. */
+/** From and to, both included. A date means the whole business day; an exact time is taken as it is. */
+const isDay = (s) => s.length === 10;
 const dayRange = (from, to) => ({
-  ...(from && { gte: new Date(`${from}T00:00:00.000Z`) }),
-  ...(to && { lt: new Date(new Date(`${to}T00:00:00.000Z`).getTime() + DAY) }),
+  ...(from && { gte: isDay(from) ? dayStart(from) : new Date(from) }),
+  ...(to && { lte: isDay(to) ? dayEnd(to) : new Date(to) }),
 });
 
 /** Teams and people taking part in a task, with the part each one plays. */
@@ -928,6 +950,7 @@ module.exports = {
   PRIORITY_ORDER,
   isOverdue,
   startOfToday,
+  dayRange,
   loadTask,
   getVisibleTask,
   isAssignee,

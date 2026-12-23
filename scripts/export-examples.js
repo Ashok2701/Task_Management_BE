@@ -101,7 +101,11 @@ async function main() {
   await get(u.fsLead, '/reports/blockers', '/reports/blockers?page=1&pageSize=20');
   await get(u.fsLead, '/reports/submission-compliance', `/reports/submission-compliance?from=${yesterday}&to=${today}`);
   await get(u.fsLead, '/reports/effort', '/reports/effort?group_by=project');
+  await get(u.management, '/reports/tasks', `/reports/tasks?group_by=project&from=${addDays(today, -30)}&to=${today}&sort=open&order=desc&page=1&pageSize=20`);
+  await get(u.management, '/reports/dependencies', `/reports/dependencies?department_id=${teams.x3.department_id}&sort=open&order=desc&page=1&pageSize=20`);
+  await get(u.fsLead, '/work-logs/summary', `/work-logs/summary?from=${yesterday}&to=${today}&group_by=project&sort=hours&order=desc&page=1&pageSize=20`);
   await get(u.management, '/reports/data-quality');
+  await get(u.management, '/reports/data-quality/{key}', '/reports/data-quality/open_tasks_without_estimate?page=1&pageSize=20');
   await get(u.fsLead, '/notifications', '/notifications?pageSize=3');
 
   await get(u.fsLead, '/dashboards/team');
@@ -109,6 +113,7 @@ async function main() {
   await get(u.opsAdmin, '/settings');
   const roles = Object.fromEntries((await prisma.roles.findMany()).map((r) => [r.role_name, r.role_id]));
   await call(u.management, 'put', '/employees/{id}/roles', `/employees/${u.john.id}/roles`, { role_ids: [roles.Employee, roles['Scrum Master']], primary_role_id: roles.Employee });
+  await call(u.opsAdmin, 'patch', '/employees/{id}', `/employees/${u.paul.id}`, { daily_reporting_required: false });
   await get(u.john, '/auth/me');
 
   // the test users have @test.local addresses; show the company domain in the documents

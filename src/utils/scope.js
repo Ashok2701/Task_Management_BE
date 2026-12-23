@@ -82,7 +82,12 @@ function employeeScopeWhere(user) {
   return { OR: or };
 }
 
+/** Only the teams the person may report on: the same people and tasks as in /reports (view=reporting). */
+const reportingTeams = (user) => (hasFullVisibility(user) ? {} : { team_id: { in: user.viewTeamIds || [] } });
+
 module.exports = {
+  reportingTasks: reportingTeams,
+  reportingEmployees: reportingTeams,
   taskCreateTeamIds,
   managesEmployee,
   employeeScopeWhere, hasFullVisibility, hasFullControl, taskVisibilityWhere, canViewTask, canEditTask, canAssignTask, managesTeam };

@@ -13,12 +13,13 @@ const audit = require('../../services/audit.service');
 const { withActor } = require('../../utils/db');
 const { toPrisma, envelope } = require('../../utils/pagination');
 const { employeeMini } = require('../../utils/sanitize');
-const { hasFullVisibility, employeeScopeWhere } = require('../../utils/scope');
+const { hasFullVisibility, employeeScopeWhere, reportingEmployees } = require('../../utils/scope');
 const { businessDate, asDate, ymd } = require('../../utils/dates');
 const calendar = require('../calendar/calendar.service');
 const compliance = require('./compliance.service');
 const tasks = require('../tasks/tasks.service');
 const worklogs = require('../worklogs/worklogs.service');
+const { employeeFilters, sortRows } = require('../reports/reports.filters');
 
 const SECTIONS = ['completed_work', 'work_in_progress', 'new_tasks', 'blockers', 'dependencies', 'plan_for_tomorrow'];
 const include = { employee: { select: { ...employeeMini, team: { select: { team_id: true, team_name: true } } } } };
@@ -135,12 +136,16 @@ const scopeWhere = (user) => (hasFullVisibility(user) ? {} : { employee: employe
 
 async function list(user, q) {
   const and = [scopeWhere(user)];
-  if (q.employee_id) and.push({ employee_id: q.employee_id });
-  if (q.team_id) and.push({ employee: { team_id: q.team_id } });
+  if (q.view === 'reporting') and.push({ employee: reportingEmployees(user) });
+  and.push(...employeeFilters({ team_id: q.team_id, department_id: q.department_id, employee_id: q.employee_id }).map((employee) => ({ employee })));
+  if (q.client_id || q.project_id || q.priority) {
+    const days = await worklogs.daysWithWork(q);
+    and.push({ submission_id: { in: days } });
+  }
   if (q.from || q.to) and.push({ submission_date: { ...(q.from && { gte: asDate(q.from) }), ...(q.to && { lte: asDate(q.to) }) } });
   const where = { AND: and };
   const [items, total] = await prisma.$transaction([
-    prisma.daily_submissions.findMany({ where, include, orderBy: [{ submission_date: 'desc' }, { submitted_at: 'desc' }], ...toPrisma(q) }),
+    prisma.daily_submissions.findMany({ where, include, orderBy: [{ submission_date: 'desc' }, { submitted_at: 'desc' }, { submission_id: 'asc' }], ...toPrisma(q) }),
     prisma.daily_submissions.count({ where }),
   ]);
   const sums = items.length
@@ -191,13 +196,13 @@ function reviewTeams(user, teamId) {
 
 /**
  * Active employees whose submission for the date is expected and not there. Nobody is expected on
- * weekly days off and holidays; people on leave or exempt are listed separately.
+ * weekly days off and holidays; people on leave, exempt, or who do not report daily are listed separately.
  */
 async function missing(user, q) {
   const date = q.date || businessDate();
   const teams = reviewTeams(user, q.team_id);
   const people = await prisma.employees.findMany({
-    where: { account_status: 'Active', deleted_at: null, ...(teams ? { team_id: { in: teams } } : {}) },
+    where: { AND: [{ account_status: 'Active', deleted_at: null }, ...(teams ? [{ team_id: { in: teams } }] : []), ...employeeFilters(q)] },
     select: { ...employeeMini, email: true, team: { select: { team_id: true, team_name: true } } },
     orderBy: { employee_name: 'asc' },
   });
@@ -208,10 +213,14 @@ async function missing(user, q) {
   const status = new Map(rows.map((r) => [r.employee_id, r.status]));
   const having = (...s) => people.filter((e) => s.includes(status.get(e.employee_id)));
   const employees = having(...compliance.NOT_SUBMITTED).map((e) => ({ ...e, status: status.get(e.employee_id) }));
-  return { date, ...dayInfo, count: employees.length, employees, on_leave: having('OnLeave'), exempt: having('Exempt') };
+  return { date, ...dayInfo, count: employees.length, employees, on_leave: having('OnLeave'), exempt: having('Exempt'), not_required: having('NotRequired') };
 }
 
-/** One row per employee and day with its status. Employees see their own; reviewers their teams. */
+/**
+ * One row per employee and day with its status. Employees see their own; reviewers their teams.
+ * People who do not have to report daily appear only on days they submitted, unless one employee
+ * or the status NotRequired is asked for.
+ */
 async function status(user, q) {
   const from = q.from || q.to || businessDate();
   const to = q.to || businessDate();
@@ -221,16 +230,19 @@ async function status(user, q) {
       AND: [
         { account_status: 'Active', deleted_at: null },
         employeeScopeWhere(user),
-        ...(q.employee_id ? [{ employee_id: q.employee_id }] : []),
-        ...(q.team_id ? [{ team_id: q.team_id }] : []),
+        ...(q.view === 'reporting' ? [reportingEmployees(user)] : []),
+        ...employeeFilters(q, { gte: asDate(from), lte: asDate(to) }),
       ],
     },
     select: { employee_id: true },
   });
   let rows = await compliance.dailyStatus({ from, to, employeeIds: people.map((p) => p.employee_id) });
+  if (!q.employee_id && !q.status?.includes('NotRequired')) rows = rows.filter((r) => r.status !== 'NotRequired');
   const counts = {};
   for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
   if (q.status) rows = rows.filter((r) => q.status.includes(r.status));
+  rows = sortRows(rows, q);
+  if (q.format === 'csv') return { data: rows };
   const start = (q.page - 1) * q.pageSize;
   const res = envelope(rows.slice(start, start + q.pageSize), rows.length, q);
   return { ...res, meta: { ...res.meta, from, to, counts } };

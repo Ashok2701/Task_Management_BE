@@ -3,17 +3,19 @@
 const s = require('./reports.service');
 const w = require('./work.reports');
 
+const { SORT_COLUMNS } = require('./reports.validation');
+const { sortRows } = require('./reports.filters');
+const { sendCsv } = require('../../utils/csv');
+
 /**
  * JSON: with ?page the rows are one page and `meta` is added; without it all rows are returned as before.
- * CSV always holds every row. A report that pages in SQL returns `total`; the rest are cut here.
+ * CSV always holds every row. A report that sorts and pages in SQL returns `total`; the rest are sorted
+ * and cut here. Either way the order covers every row of the filtered report, not one page.
  */
-function send(res, result, q, name) {
-  if (q.format === 'csv') {
-    res.set('Content-Type', 'text/csv; charset=utf-8');
-    res.set('Content-Disposition', `attachment; filename="${name}-${new Date().toISOString().slice(0, 10)}.csv"`);
-    return res.send(s.toCsv(result.rows));
-  }
+function send(res, result, q, name, columns) {
   const { total: counted, ...data } = result;
+  if (counted === undefined) data.rows = sortRows(data.rows, q);
+  if (q.format === 'csv') return sendCsv(res, data.rows, name, columns);
   if (!q.page) return res.json({ data });
   const total = counted ?? data.rows.length;
   if (counted === undefined) data.rows = data.rows.slice((q.page - 1) * q.pageSize, q.page * q.pageSize);
@@ -21,8 +23,8 @@ function send(res, result, q, name) {
 }
 
 const report = (fn, name) => async (req, res) => {
-  const q = req.valid.query.format === 'csv' ? { ...req.valid.query, page: undefined } : req.valid.query;
-  send(res, await fn(req.user, q), q, name);
+  const q = { ...req.valid.query, ...req.valid.params, ...(req.valid.query.format === 'csv' && { page: undefined }) };
+  send(res, await fn(req.user, q), q, name, SORT_COLUMNS[name]);
 };
 
 module.exports = {
@@ -44,6 +46,7 @@ module.exports = {
   submissionCompliance: report(w.submissionCompliance, 'submission-compliance'),
   effort: report(w.effort, 'effort'),
   dataQuality: report(w.dataQuality, 'data-quality'),
+  dataQualityRecords: report(w.dataQualityRecords, 'data-quality-records'),
   clientSummary: report(s.clientSummary, 'client-summary'),
   projectProgress: report(s.projectProgress, 'project-progress'),
 };

@@ -34,6 +34,7 @@ const P = Object.freeze({
   USER_UPDATE: 'user:update',
   USER_DEACTIVATE: 'user:deactivate',
   USER_CHANGE_ROLE: 'user:change_role',
+  DAILY_REPORTING_MANAGE: 'user:daily_reporting', // who must submit the daily work report
 
   ORG_MANAGE: 'org:manage', // teams & departments
 

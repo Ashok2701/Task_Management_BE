@@ -70,4 +70,7 @@ const CANONICAL_NAME = {
   SUPER_ADMIN: 'SuperAdmin',
 };
 
-module.exports = { mapRoleName, effectiveRole, primaryRole, describeRoles, CANONICAL_NAME, ALIASES };
+/** Who has to submit the daily work report when nothing is set on the employee. */
+const reportsDailyByDefault = (apiRole) => ROLE_RANK[apiRole] < ROLE_RANK.MANAGEMENT;
+
+module.exports = { reportsDailyByDefault, mapRoleName, effectiveRole, primaryRole, describeRoles, CANONICAL_NAME, ALIASES };

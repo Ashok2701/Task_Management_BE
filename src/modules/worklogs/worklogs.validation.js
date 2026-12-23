@@ -2,6 +2,7 @@
 
 const { z, id, idParam } = require('../../middleware/validate');
 const { paginationQuery } = require('../../utils/pagination');
+const { zEnumList } = require('../../utils/enums');
 
 const day = z.iso.date({ message: 'Use YYYY-MM-DD' });
 const percent = z.coerce.number().min(0).max(100);
@@ -27,6 +28,19 @@ const entry = {
 };
 
 const updateParams = z.object({ id, updateId: id });
+const flag = z.enum(['true', 'false']).transform((v) => v === 'true').optional();
+const filters = {
+  view: z.enum(['all', 'reporting']).optional(), // reporting: only the teams the person reports on, not their own work elsewhere
+  employee_id: id.optional(),
+  team_id: id.optional(),
+  department_id: id.optional(),
+  task_id: id.optional(),
+  client_id: id.optional(),
+  project_id: id.optional(),
+  status: zEnumList('task_status').optional(), // status and priority of the task
+  priority: zEnumList('task_priority').optional(),
+  format: z.enum(['json', 'csv']).default('json'),
+};
 const range = (v) => v.to >= v.from && (Date.parse(v.to) - Date.parse(v.from)) / 86400000 <= 366;
 
 module.exports = {
@@ -56,11 +70,12 @@ module.exports = {
   list: {
     query: z.object({
       ...paginationQuery,
-      employee_id: id.optional(),
-      team_id: id.optional(),
-      task_id: id.optional(),
-      client_id: id.optional(),
-      project_id: id.optional(),
+      ...filters,
+      no_client: flag,
+      no_project: flag,
+      no_team: flag, // the employee has no team
+      sort: z.enum(['work_date', 'hours_spent', 'created_at', 'employee', 'task_number', 'client', 'project']).default('work_date'),
+      order: z.enum(['asc', 'desc']).default('desc'),
       from: day.optional(),
       to: day.optional(),
       has_blockers: z.enum(['true']).transform(() => true).optional(),
@@ -73,11 +88,9 @@ module.exports = {
         from: day,
         to: day,
         group_by: z.enum(['employee', 'team', 'task', 'client', 'project', 'date']).default('employee'),
-        employee_id: id.optional(),
-        team_id: id.optional(),
-        task_id: id.optional(),
-        client_id: id.optional(),
-        project_id: id.optional(),
+        ...filters,
+        sort: z.enum(['label', 'hours', 'entries', 'entries_without_hours', 'tasks', 'employees', 'days']).optional(),
+        order: z.enum(['asc', 'desc']).default('asc'),
       })
       .refine(range, 'Pick a range of at most 366 days, with "to" on or after "from"'),
   },

@@ -91,7 +91,7 @@ describe('Expected daily submissions', () => {
     expect(names((await report('submission-compliance')).filter((r) => r.missing))).toEqual(expected);
     expect(names((await report('submissions')).filter((r) => r.days_missing))).toEqual(expected);
   }
-  const everyone = ['Admin', 'Dept Head', 'FS Lead', 'John', 'Manager', 'Olga', 'Ops Admin', 'Paul', 'X3 Lead'];
+  const everyone = ['Dept Head', 'FS Lead', 'John', 'Olga', 'Paul', 'X3 Lead']; // not Management and Administrators: optional by default
 
   test('nobody is missing on a weekly day off or a holiday', async () => {
     await expectMissing(past, everyone);
@@ -140,9 +140,9 @@ describe('Expected daily submissions', () => {
     const exemption = await calendar(u.management, { ...at, entry_type: 'Exemption', employee_id: u.john.id });
     const team = (await as(u.fsLead).get('/api/v1/dashboards/team')).body.data;
     expect(names(team.missing_daily_submission_today)).toEqual(['FS Lead']);
-    expect(team.daily_submissions_today).toEqual({ date: today, expected: 1, submitted: 0, missing: 1, on_leave: 0, exempt: 1, non_working: 0 });
+    expect(team.daily_submissions_today).toEqual({ date: today, expected: 1, submitted: 0, missing: 1, on_leave: 0, exempt: 1, non_working: 0, not_required: 0 });
     expect(names((await missing(u.fsLead, today)).employees)).toEqual(['FS Lead']);
-    expect((await as(u.management).get('/api/v1/dashboards/management')).body.data.daily_submissions_today).toMatchObject({ expected: 8, missing: 8, exempt: 1 });
+    expect((await as(u.management).get('/api/v1/dashboards/management')).body.data.daily_submissions_today).toMatchObject({ expected: 5, missing: 5, exempt: 1, not_required: 3 });
     expect((await as(u.john).get('/api/v1/dashboards/me')).body.data.daily_submission_status_today).toBe('Exempt');
     // an exempt person gets no other reminder either
     const custom = await as(u.fsLead).post('/api/v1/reminders', { type: 'custom', message: 'Hello', employee_ids: [u.john.id] });

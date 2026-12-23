@@ -145,7 +145,7 @@ const depSelect = {
   main_task: { select: { task_id: true, task_number: true, task_title: true, team_id: true } },
 };
 
-const SKIP_BY_STATUS = { Submitted: 'ALREADY_SUBMITTED', Late: 'ALREADY_SUBMITTED', OnLeave: 'ON_LEAVE', Holiday: 'NON_WORKING_DAY', NonWorkingDay: 'NON_WORKING_DAY', Exempt: 'EXEMPT' };
+const SKIP_BY_STATUS = { Submitted: 'ALREADY_SUBMITTED', Late: 'ALREADY_SUBMITTED', OnLeave: 'ON_LEAVE', Holiday: 'NON_WORKING_DAY', NonWorkingDay: 'NON_WORKING_DAY', Exempt: 'EXEMPT', NotRequired: 'NOT_REQUIRED' };
 
 /** Rows and skipped people for "you have not submitted your daily update". */
 async function dailyUpdateRows(ids, date) {

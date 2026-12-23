@@ -29,6 +29,7 @@ const planning = {
   expected_completion_date: date.optional().nullable(),
   next_action: z.string().trim().max(4000).optional().nullable(),
 };
+const dayOrTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })]);
 const datesOk = (v) => !v.due_date || !v.task_date || v.due_date >= v.task_date;
 const datesMsg = { message: 'due_date must be on or after task_date', path: ['due_date'] };
 
@@ -49,22 +50,28 @@ module.exports = {
       reviewer_id: id.optional(),
       is_blocked: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
       // dashboard drill-down: same definitions as the dashboard counts (see BUCKETS in tasks.service)
-      bucket: z.enum(['all', 'open', 'completed', 'in_progress', 'new', 'on_hold', 'blocked', 'overdue', 'pending_verification']).optional(),
+      bucket: z.enum(['all', 'open', 'completed', 'in_progress', 'new', 'on_hold', 'blocked', 'open_blocked', 'overdue', 'pending_verification', 'active']).optional(),
       department_id: id.optional(),
       no_team: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
       no_client: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
-      view: z.enum(['all', 'assigned', 'created', 'team', 'dependencies', 'verification', 'team_open', 'team_unassigned', 'claimable', 'incoming_dependencies']).default('all'),
+      no_project: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+      unassigned: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+      no_estimate: z.enum(['true', 'false']).transform((v) => v === 'true').optional(), // no estimated hours
+      no_effort: z.enum(['true', 'false']).transform((v) => v === 'true').optional(), // neither estimated nor remaining hours
+      worked_from: z.iso.date().optional(), // tasks with work logged in this period
+      worked_to: z.iso.date().optional(),
+      view: z.enum(['all', 'assigned', 'created', 'team', 'dependencies', 'verification', 'team_open', 'team_unassigned', 'claimable', 'incoming_dependencies', 'reporting']).default('all'),
       overdue: z.enum(['true', 'false']).optional(),
       due_from: date.optional(),
       due_to: date.optional(),
       task_date_from: date.optional(),
       task_date_to: date.optional(),
-      created_from: z.iso.date().optional(),
-      created_to: z.iso.date().optional(),
-      completed_from: z.iso.date().optional(),
-      completed_to: z.iso.date().optional(),
+      created_from: dayOrTime.optional(),
+      created_to: dayOrTime.optional(),
+      completed_from: dayOrTime.optional(),
+      completed_to: dayOrTime.optional(),
       include_permissions: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
-      sort: z.enum(['created_at', 'updated_at', 'due_date', 'task_date', 'priority', 'task_number', 'closed_at']).default('created_at'),
+      sort: z.enum(['created_at', 'updated_at', 'due_date', 'task_date', 'priority', 'task_number', 'closed_at', 'task_title', 'status', 'percentage_completed', 'assignee', 'team', 'client', 'project']).default('created_at'),
       order: z.enum(['asc', 'desc']).default('desc'),
     }),
   },

@@ -30,7 +30,7 @@ Then restart the API (`pm2 restart all`, or `docker compose ... up -d`) so it pi
 
 1. `db/001_app_auth.sql`: adds the login tables. Required.
 2. `db/002_roles_and_teams.sql`: adds the roles and teams. A database that already has roles needs `db/009_roles_and_teams.sql` too. Optional; additive.
-3. `db/007_task_planning.sql`, `db/008_work_management.sql` and `db/010_roles_calendar_corrections.sql`: required, additive. `npm run db:check` shows which ones are missing.
+3. `db/007_task_planning.sql`, `db/008_work_management.sql`, `db/010_roles_calendar_corrections.sql` and `db/011_daily_reporting_required.sql`: required, additive. `npm run db:check` shows which ones are missing.
 4. `npm run admin:create -- --email you@yourco.com --name "Your Name"`: first Super Admin login.
 
 The app never runs migrations and never changes existing tables.
@@ -168,6 +168,7 @@ This is how the API runs on `tmsemx3.tema-systems.com:8012`, from `D:\TMS\TASK_M
 
 **Good to know**
 
+- `APP_TIMEZONE` also sets the time zone of the database sessions. `npm run db:check` tests this and shows the zone and today's date.
 - iisnode starts the API from `src` and passes a named pipe instead of a port. The API handles both: `.env` and a relative `UPLOAD_DIR` are looked up in the backend folder, and `PORT` in `.env` is not used.
 - iisnode starts Node with the first request. After a restart of the server or the pool, open `/health` once, so that the reminders run.
 - Reminders run inside the API (`JOBS_ENABLED=true`), and only those switched on in the settings `reminders.dailyUpdate`, `reminders.escalation` and `reminders.overdue`. All are off by default. Keep `nodeProcessCountPerApplication="1"` and **Maximum Worker Processes** `1`, or they are sent more than once.
@@ -178,6 +179,6 @@ This is how the API runs on `tmsemx3.tema-systems.com:8012`, from `D:\TMS\TASK_M
 
 **If it does not start:** read the newest file in `src\iisnode`, or set `devErrorsEnabled="true"` for a moment and open `/health`. "Invalid environment configuration" also names the `.env` file it looked for. Set it back to `false` afterwards, because the message is visible to everybody.
 
-**New version:** run new `db\0XX_*.sql` files on the database first. Stop the application pool, copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`, run `npm ci --omit=dev` as above (it also regenerates the Prisma client, which a changed `prisma\schema.prisma` needs), then start the pool and open `/health`.
+**New version** (the exact steps for the present one are in `REPORTING-UAT-REPORT.md`): run new `db\0XX_*.sql` files on the database first. Stop the application pool, copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`, run `npm ci --omit=dev` as above (it also regenerates the Prisma client, which a changed `prisma\schema.prisma` needs), then start the pool and open `/health`.
 
 **Without iisnode:** run it with PM2 instead (`npm install -g pm2 pm2-windows-startup`, `pm2 start ecosystem.config.js --env production`, `pm2 save`, `pm2-startup install`) and let IIS forward to it with URL Rewrite and ARR.

@@ -73,7 +73,7 @@ The admin then creates other employees and logins through `POST /api/v1/employee
 - **Field names match the columns** (`task_title`, `assigned_to`, `due_date` …). **Enums** with spaces are returned as identifiers (`In_Progress`, `Ready_for_Testing`, `Bug_Fix`). Input accepts either form ("In Progress" or `In_Progress`, any case). `GET /api/v1/meta/enums` returns `{ value, label }` lists for dropdowns.
 - **Numbers:** `task_number` (`TSK-0000001`) comes from the database sequence. Numeric columns (`percentage_completed`, `hours_spent`, `file_size_bytes`) are returned as JSON numbers.
 - **Settings** live in `application_settings` (`GET/PUT /api/v1/settings`).
-- **Reports** use the existing views (`vw_management_dashboard_summary`, `vw_team_task_summary`, `vw_employee_task_summary`, `vw_client_task_summary`, `vw_project_progress`, `vw_cross_team_dependencies`, `vw_daily_work_updates`, `vw_task_creation_closure_history`).
+- **Reports** share filters, scope, sorting, paging, CSV export and drill-down links (`reports.filters.js`, docs/INTEGRATION.md §11). Dashboards and some reports use the existing views (`vw_management_dashboard_summary`, `vw_team_task_summary`, `vw_employee_task_summary`, `vw_client_task_summary`, `vw_project_progress`, `vw_cross_team_dependencies`, `vw_daily_work_updates`, `vw_task_creation_closure_history`).
 - **Not yet used:** `excel_task_import_staging`. An Excel import endpoint can be added on top of it.
 
 ---
@@ -166,6 +166,7 @@ A Scrum Master has the Team Lead's modules without intake and leave. A Super Adm
 | Teams, departments | – | – | – | – | ✓ | ✓ |
 | Grant SuperAdmin/Administrator, change such an account | – | – | – | – | – | ✓ |
 | Weekly days off (`calendar.weeklyOffDays`) | – | – | – | – | ✓ | ✓ |
+| Daily Work Reporting Required per employee | – | – | – | – | ✓ | ✓ |
 | Automatic reminders (`reminders.dailyUpdate`, `.escalation`, `.overdue`) | – | – | – | – | if named in `reminders.administrators` | ✓ |
 | Audit logs, all other settings | – | – | – | – | – | ✓ |
 
@@ -222,12 +223,12 @@ John (Full Stack) owns TSK-…42 ──POST /tasks/{id}/dependencies { allocated
 - Per-event preferences in `notification_preferences` (`in_app_enabled`, `email_enabled`, `whatsapp_enabled`), via `/notifications/preferences`.
 - Email and WhatsApp channels are disabled by default; when enabled they are sent after the transaction commits. WhatsApp needs a phone number per employee, which `employees` doesn't have yet.
 - **Manual reminders:** `POST /reminders` (Scrum Master, Team Lead and above). `reminder_log` allows the same reminder once per person and day.
-- **Scheduled reminders** (`src/jobs/reminder.job.js`) for missing daily updates and long overdue tasks are off until enabled in the settings `reminders.dailyUpdate` and `reminders.escalation`. People on leave or exempt, weekly days off and holidays (`/calendar`) are skipped.
+- **Scheduled reminders** (`src/jobs/reminder.job.js`) for missing daily updates and long overdue tasks are off until enabled in the settings `reminders.dailyUpdate` and `reminders.escalation`. People on leave or exempt, people who do not have to report daily (`daily_reporting_required`), weekly days off and holidays (`/calendar`) are skipped.
 - **Overdue reminders** (`src/jobs/overdue.job.js`), off until enabled in the setting `reminders.overdue`, notify assignee, creator and team lead for overdue tasks and dependencies, at most once per `OVERDUE_RENOTIFY_HOURS`.
 
 ### 5.7 Daily submissions, meetings, calls
 
-- **Daily submission:** one per employee per day (completed work, work in progress, new tasks, blockers, dependencies, plan for tomorrow). Re-submitting edits it. `task_updates[]` holds the day's work entries; they are saved to `task_updates`, the only place hours are stored, and sending them again updates the same entries. See INTEGRATION.md §5. `GET /submissions/missing` lists who hasn't submitted.
+- **Daily submission:** one per employee per day (completed work, work in progress, new tasks, blockers, dependencies, plan for tomorrow). Re-submitting edits it. `task_updates[]` holds the day's work entries; they are saved to `task_updates`, the only place hours are stored, and sending them again updates the same entries. See INTEGRATION.md §5. `GET /submissions/missing` lists who hasn't submitted, among those who must.
 - **Meetings:** participants with attendance, minutes, action items (`completed: true` sets `completed_at`). `POST /action-items/{id}/convert-to-task` creates a task (source `Meeting`).
 - **Calls:** call log with direction, contact, duration and notes; `POST /calls/{id}/convert-to-task` (source `Call`).
 
@@ -348,7 +349,7 @@ The test database name must end in `_test`; the setup refuses anything else. Sui
 Full step-by-step guide: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** (database settings, PM2 or Docker, nginx + HTTPS, updates, Windows with IIS).
 
 1. Set `DATABASE_URL` (`…?schema=tema_nexus`; URL-encode special characters in the password; add `&sslmode=require` for managed databases), JWT secrets, `CORS_ORIGINS`, `NODE_ENV=production`, `TRUST_PROXY=1`.
-2. Run `db/001_app_auth.sql` (and optionally `db/002_roles_and_teams.sql`), then `db/007_task_planning.sql`, `db/008_work_management.sql`, `db/009_roles_and_teams.sql` and `db/010_roles_calendar_corrections.sql` once on the database (`npm run db:check` shows what is missing), then `npm run admin:create`.
+2. Run `db/001_app_auth.sql` (and optionally `db/002_roles_and_teams.sql`), then `db/007_task_planning.sql`, `db/008_work_management.sql`, `db/009_roles_and_teams.sql`, `db/010_roles_calendar_corrections.sql` and `db/011_daily_reporting_required.sql` once on the database (`npm run db:check` shows what is missing), then `npm run admin:create`.
 3. `npm ci --omit=dev` (runs `prisma generate`), then `pm2 start ecosystem.config.js --env production` (API + one job worker) or `docker compose -f deploy/docker-compose.prod.yml up -d --build`. Health check: `GET /health`.
 4. Put nginx in front (`deploy/nginx.conf`) with a certificate from certbot.
 5. No migrations run at startup or on release. Schema changes are made in the database, then reflected with `npx prisma db pull` (review the diff – relation names are hand-tuned).

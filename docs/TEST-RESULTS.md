@@ -1,11 +1,14 @@
 # Automated test results
 
-Run on 23 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007`, `008` and `010`. The production database was not used.
+Run on 23 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007`, `008`, `010` and `011`. The production database was not used.
 
-**223 of 223 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 100 are new (`phase1-corrections`, `departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
+**276 of 276 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 153 are new (`reports-uat`, `phase1-corrections`, `departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
 
 Also checked:
 
+- `011` on a copy with data: it runs twice without error, changes no value, and the previous version passes all of its 223 tests on a database with it. So it can run before the new code.
+- The complete suite once more with `APP_TIMEZONE=Asia/Kolkata`: 274 of 276. The other two simulate the evening as 23:59 UTC, which is already the next day in India. This is the way the tests are written, not a fault in the API; reminders in Indian time are covered by `reports-uat`.
+- Large data: 50,000 tasks, 300,000 work entries, 310 employees. Every report, export and list answered; the times are in `REPORTING-UAT-REPORT.md`, section 6.
 - `010` on a copy that already had `001` to `009`: it runs twice without error, `009` can be run again after it, and the Prisma schema matches the result exactly.
 - The version deployed before these corrections, on a database with `010`: all of its 207 tests pass, so the script can run before the new code.
 - Start under IIS, simulated on Linux: iisnode's own launcher script with Node 24, started from `src` on a socket instead of a port. The API started, answered `/health` and wrote its logs. Not tested on a real IIS server.
@@ -22,25 +25,61 @@ Not tested here: the Lovable frontend (its own report covers the live server), a
 
 Repeat with `npm test` (needs a local PostgreSQL, see README §10).
 
+## reports-uat.test.js (new): 53/53
 
-## phase1-corrections.test.js (new): 16/16
-
-- ✓ Task transfer › without task:assign nobody can be named, and a refused attempt changes nothing
-- ✓ Task transfer › the task goes to the queue of the receiving team, with history and audit
-- ✓ Task transfer › a Team Lead may still name a person of the receiving team
-- ✓ Expected daily submissions › nobody is missing on a weekly day off or a holiday
-- ✓ Expected daily submissions › leave and exemptions take out only that person, and are listed separately
-- ✓ Expected daily submissions › who may record an exemption, and what it needs
-- ✓ Expected daily submissions › today: dashboards, missing list and automatic reminders agree
-- ✓ Expected daily submissions › the automatic overdue message is off until it is switched on, and skips exempt people
-- ✓ Several roles › changing the primary role keeps the secondary ones
-- ✓ Several roles › a secondary role goes only when it is named, by someone who may
-- ✓ Several roles › one person can be Team Lead of one team and Scrum Master of another
-- ✓ Configuration rights › Administrators change the weekly days off; the change is audited with the previous value
-- ✓ Configuration rights › automatic reminders: Super Admin, and Administrators only when named by one
-- ✓ Configuration rights › every automatic reminder is off by default
-- ✓ team dashboard: open and pending-verification counts match the task list, within the scope
-- ✓ db/010 can run again without changing anything
+- ✓ Records behind the counts › management: every count equals the list it opens
+- ✓ Records behind the counts › Team Lead: every count equals the list it opens
+- ✓ Records behind the counts › Scrum Master: every count equals the list it opens
+- ✓ Records behind the counts › unassigned, no project and no client have a list
+- ✓ Records behind the counts › dashboards: dependency counts, and the hours summary
+- ✓ Records behind the counts › data quality: all records of a check, not only the first 50
+- ✓ Sorting, paging and CSV › task-report sorts by every column over all rows
+- ✓ Sorting, paging and CSV › dependency-report sorts by every column over all rows
+- ✓ Sorting, paging and CSV › submission-report sorts by every column over all rows
+- ✓ Sorting, paging and CSV › daily-updates sorts by every column over all rows
+- ✓ Sorting, paging and CSV › employee-summary sorts by every column over all rows
+- ✓ Sorting, paging and CSV › task-history sorts by every column over all rows
+- ✓ Sorting, paging and CSV › activity-trends sorts by every column over all rows
+- ✓ Sorting, paging and CSV › workload sorts by every column over all rows
+- ✓ Sorting, paging and CSV › task-ageing sorts by every column over all rows
+- ✓ Sorting, paging and CSV › blockers sorts by every column over all rows
+- ✓ Sorting, paging and CSV › submission-compliance sorts by every column over all rows
+- ✓ Sorting, paging and CSV › effort sorts by every column over all rows
+- ✓ Sorting, paging and CSV › data-quality sorts by every column over all rows
+- ✓ Sorting, paging and CSV › data-quality-records sorts by every column over all rows
+- ✓ Sorting, paging and CSV › client-summary sorts by every column over all rows
+- ✓ Sorting, paging and CSV › project-progress sorts by every column over all rows
+- ✓ Sorting, paging and CSV › task-report: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › dependency-report: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › submission-report: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › daily-updates: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › employee-summary: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › task-history: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › activity-trends: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › workload: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › task-ageing: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › blockers: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › submission-compliance: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › effort: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › data-quality: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › data-quality-records: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › client-summary: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › project-progress: the pages and the CSV file hold the same rows in the same order
+- ✓ Sorting, paging and CSV › tasks, dependencies and work entries: every sort gives each record once over all pages
+- ✓ Sorting, paging and CSV › Hours Logged: the CSV file has the rows of the report, with the same filters and people
+- ✓ Sorting, paging and CSV › Day-by-day Status: the CSV file has the rows of all pages, with the same filters and people
+- ✓ Sorting, paging and CSV › negative numbers stay numbers in CSV, text formulas do not
+- ✓ Filters and scope › team, department, employee, client, project, status and priority narrow every task report
+- ✓ Filters and scope › the period: creation day in the business time zone, or the days worked for effort
+- ✓ Filters and scope › a Team Lead and a Scrum Master get only their teams, whatever they ask for
+- ✓ estimated, actual and remaining hours of known tasks
+- ✓ Daily Work Reporting Required › by role: required for Employee, Scrum Master and Team Lead; optional for Management, Administrator and SuperAdmin
+- ✓ Daily Work Reporting Required › an Administrator sets it per employee; it applies everywhere and is audited
+- ✓ Daily Work Reporting Required › only Administrators and Super Admins may set it
+- ✓ Daily Work Reporting Required › several roles: the highest one decides
+- ✓ Daily Work Reporting Required › inactive accounts are left out
+- ✓ Daily Work Reporting Required › a report sent without having to does not change the compliance figures
+- ✓ Daily Work Reporting Required › the automatic reminder leaves them out too, and is off by default
 
 ## departments.test.js (new): 11/11
 
@@ -91,6 +130,25 @@ Repeat with `npm test` (needs a local PostgreSQL, see README §10).
 - ✓ Claiming and queues › only one of several simultaneous claims wins
 - ✓ Claiming and queues › claiming can be switched off
 - ✓ Claiming and queues › each queue count equals the list behind it
+
+## phase1-corrections.test.js (new): 16/16
+
+- ✓ Task transfer › without task:assign nobody can be named, and a refused attempt changes nothing
+- ✓ Task transfer › the task goes to the queue of the receiving team, with history and audit
+- ✓ Task transfer › a Team Lead may still name a person of the receiving team
+- ✓ Expected daily submissions › nobody is missing on a weekly day off or a holiday
+- ✓ Expected daily submissions › leave and exemptions take out only that person, and are listed separately
+- ✓ Expected daily submissions › who may record an exemption, and what it needs
+- ✓ Expected daily submissions › today: dashboards, missing list and automatic reminders agree
+- ✓ Expected daily submissions › the automatic overdue message is off until it is switched on, and skips exempt people
+- ✓ Several roles › changing the primary role keeps the secondary ones
+- ✓ Several roles › a secondary role goes only when it is named, by someone who may
+- ✓ Several roles › one person can be Team Lead of one team and Scrum Master of another
+- ✓ Configuration rights › Administrators change the weekly days off; the change is audited with the previous value
+- ✓ Configuration rights › automatic reminders: Super Admin, and Administrators only when named by one
+- ✓ Configuration rights › every automatic reminder is off by default
+- ✓ team dashboard: open and pending-verification counts match the task list, within the scope
+- ✓ db/010 can run again without changing anything
 
 ## reset.test.js (new): 9/9
 

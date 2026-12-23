@@ -4,6 +4,7 @@ const { z, id, idParam } = require('../../middleware/validate');
 const { paginationQuery } = require('../../utils/pagination');
 
 const { entry, day: dateOnly } = require('../worklogs/worklogs.validation');
+const { zEnumList } = require('../../utils/enums');
 const { STATUSES } = require('./compliance.service');
 
 const text = z.string().trim().max(20000).optional().nullable();
@@ -14,6 +15,9 @@ const taskUpdate = z.object({
   task_update_id: id.optional(), // an entry already saved for this day
   ...entry,
 });
+
+const view = z.enum(['all', 'reporting']).optional(); // reporting: only the teams the person reports on
+const filters = { employee_id: id.optional(), team_id: id.optional(), department_id: id.optional(), client_id: id.optional(), project_id: id.optional() };
 
 module.exports = {
   upsert: {
@@ -44,8 +48,9 @@ module.exports = {
   list: {
     query: z.object({
       ...paginationQuery,
-      employee_id: id.optional(),
-      team_id: id.optional(),
+      view,
+      ...filters, // client, project and priority: days with work on such a task
+      priority: zEnumList('task_priority').optional(),
       from: dateOnly.optional(),
       to: dateOnly.optional(),
     }),
@@ -58,11 +63,14 @@ module.exports = {
         ...paginationQuery,
         from: dateOnly.optional(),
         to: dateOnly.optional(),
-        employee_id: id.optional(),
-        team_id: id.optional(),
+        view,
+        ...filters, // client and project: people with a task or work for them
+        sort: z.enum(['date', 'employee_name', 'team_name', 'status', 'submitted_at', 'hours_logged', 'entry_count', 'tasks_worked']).optional(),
+        order: z.enum(['asc', 'desc']).default('asc'),
+        format: z.enum(['json', 'csv']).default('json'),
         status: z.string().transform((s) => s.split(',').map((x) => x.trim())).pipe(z.array(z.enum(STATUSES)).min(1)).optional(),
       })
       .refine((x) => !x.from || !x.to || (Date.parse(x.to) - Date.parse(x.from)) / 86400000 <= 92, 'Pick a range of at most 92 days'),
   },
-  missing: { query: z.object({ date: dateOnly.optional(), team_id: id.optional() }) },
+  missing: { query: z.object({ date: dateOnly.optional(), team_id: id.optional(), department_id: id.optional(), employee_id: id.optional() }) },
 };

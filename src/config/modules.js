@@ -167,6 +167,7 @@ const MODULES = [
       can(r, P.USER_CREATE) && 'create',
       can(r, P.USER_UPDATE) && 'update',
       can(r, P.USER_CHANGE_ROLE) && 'change_role',
+      can(r, P.DAILY_REPORTING_MANAGE) && 'manage_daily_reporting',
       can(r, P.USER_DEACTIVATE) && 'deactivate',
     ],
   },

@@ -23,9 +23,9 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | Method | Path | Description | Auth | Authorization rule |
 |---|---|---|---|---|
 | GET | `/employees` | Search employee directory | Bearer | user:read (all roles). Inactive employees visible to Admin only. |
-| POST | `/employees` | Create employee (optionally with login + roles) | Bearer | user:create (Admin/PMO) |
+| POST | `/employees` | Create employee (optionally with login + roles) | Bearer | user:create (Management, Admin). daily_reporting_required: user:daily_reporting (Admin) |
 | GET | `/employees/{id}` | Get employee | Bearer |  |
-| PATCH | `/employees/{id}` | Update employee | Bearer | Admin: any field. Others: own employee_name only. |
+| PATCH | `/employees/{id}` | Update employee | Bearer | Management, Admin: any field. daily_reporting_required: user:daily_reporting (Admin). Others: own employee_name only. |
 | DELETE | `/employees/{id}` | Soft-delete employee (sets deleted_at, revokes sessions) | Bearer | user:deactivate (Admin) |
 | PUT | `/employees/{id}/roles` | Change the roles of an employee (tema_nexus.roles ids) | Bearer | user:change_role (Management, Admin; audited). Granting SuperAdmin or Administrator: Super Admin |
 | GET | `/employees/{id}/scrum-teams` | Teams a Scrum Master may view | Bearer | user:change_role (Management, Admin) |
@@ -225,7 +225,7 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | GET | `/reports/dependencies` | Dependency report per receiving team | Bearer |  |
 | GET | `/reports/submissions` | Days submitted and hours per employee (calendar days; see submission-compliance for working days) | Bearer |  |
 | GET | `/reports/daily-updates` | Daily work updates with hours by work date | Bearer |  |
-| GET | `/reports/employee-summary` | Per-employee task summary (vw_employee_task_summary) | Bearer |  |
+| GET | `/reports/employee-summary` | Task counts per employee | Bearer |  |
 | GET | `/reports/task-history` | Creation / closure / status history (vw_task_creation_closure_history) | Bearer |  |
 | GET | `/dashboards/department` | Department dashboard: teams per department with clickable counts; Management also gets teams without a department | Bearer | report:department (own department) / report:org |
 | GET | `/reports/trends` | Day-by-day activity: tasks created and completed, daily submissions, task updates, hours | Bearer |  |
@@ -236,8 +236,9 @@ Base URL: `/api/v1`. Generated from `src/docs/openapi.js` (`npm run docs:export`
 | GET | `/reports/submission-compliance` | Expected, on-time, late and missing daily submissions per employee | Bearer |  |
 | GET | `/reports/effort` | Estimated, actual and remaining hours per task, client, project, team or assignee | Bearer |  |
 | GET | `/reports/data-quality` | Missing or inconsistent master data | Bearer | report:org |
-| GET | `/reports/client-summary` | Client task summary (vw_client_task_summary) | Bearer | report:org |
-| GET | `/reports/project-progress` | Project progress (vw_project_progress) | Bearer | report:org |
+| GET | `/reports/data-quality/{key}` | All records behind one data-quality count | Bearer | report:org |
+| GET | `/reports/client-summary` | Task counts per client | Bearer | report:org |
+| GET | `/reports/project-progress` | Task counts and progress per project | Bearer | report:org |
 
 ## Intake
 

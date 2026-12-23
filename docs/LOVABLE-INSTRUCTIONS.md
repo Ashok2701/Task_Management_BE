@@ -40,6 +40,7 @@ Page "My day" with a date picker (not in the future).
 - Show 409 DAILY_HOURS_EXCEEDED next to the total.
 Team view (roles with submission:review): GET /submissions/status?from&to&team_id with coloured status chips and
 meta.counts as filter tabs. Hours: GET /work-logs/summary?group_by=employee|task|client|project|date.
+The status NotRequired means this person does not have to report daily: show a neutral chip, never as missing.
 On a work entry: "Correct" is PATCH /tasks/{id}/updates/{updateId} with correction_reason; "History" is GET …/history.
 ```
 
@@ -91,10 +92,16 @@ acknowledge with POST /dependencies/{id}/status { "status": "Acknowledged" }.
   Open and Pending verification come from open_tasks and pending_verification_tasks per team, and from summary for the
   total. Remove the extra GET /tasks requests that counted them; use the drilldown links when a number is clicked.
 - Missing list: show data.employees as it is. When is_working_day is false it is empty; show holiday or "Day off".
-  Show on_leave and exempt as separate small lists. Never work out in the frontend who should have submitted.
+  Show on_leave, exempt and not_required as separate small lists. Never work out in the frontend who should have
+  submitted.
+- Employee form: field "Daily Work Reporting Required" with three choices: "By role (required)" or "By role (optional)"
+  from daily_reporting.role_default, "Required", "Optional". Send daily_reporting_required as null, true or false, and
+  only when the user changed it. Editable only if the employees module has the action manage_daily_reporting
+  (Administrator, Super Admin); read-only for everyone else. The present choice is daily_reporting.setting (null = by
+  role). In the employee list show daily_reporting_required.
 - Reminder dialog: choose type (daily_update, overdue_tasks, blocked_tasks, pending_verification, open_dependencies,
   custom) and team or people. First POST /reminders with dry_run=true and show who will and will not be reminded and
-  why (new reason EXEMPT); then send the same body without dry_run. On one task use type "task" with task_id.
+  why (reasons include EXEMPT and NOT_REQUIRED); then send the same body without dry_run. On one task use type "task" with task_id.
 - "Escalate" on a task when can_escalate: POST /tasks/{id}/escalate { reason }.
 - Leave & holidays page: GET /calendar?from&to, POST /calendar, DELETE /calendar/{id}. Only Management and Admin
   may add a Holiday. entry_type "Exemption" with employee_id, date_from, date_to and title (the reason) excuses one
@@ -109,8 +116,30 @@ acknowledge with POST /dependencies/{id}/status { "status": "Acknowledged" }.
 ## Step 5 – Reports
 
 ```
-Add pages for GET /reports/task-ageing, /blockers, /submission-compliance, /effort and /data-quality (Management,
-Admin). Always send page and pageSize; rows are in data.rows and paging in meta. "Export CSV" repeats the request with
-format=csv, which returns every row. Completion date is completed_at on tasks; filter with completed_from and
-completed_to. Keep the existing dashboards and their drilldown links.
+Pages for GET /reports/tasks, /dependencies, /submissions, /daily-updates, /employee-summary, /task-history, /trends,
+/workload, /task-ageing, /blockers, /submission-compliance and /effort, and for Management and Admin /client-summary,
+/project-progress and /data-quality. Also "Hours logged" (GET /work-logs/summary) and "Day-by-day status"
+(GET /submissions/status).
+
+- The server now filters, sorts, pages, exports and drills down. Remove the frontend versions: sorting only the page
+  shown, building CSV files from all pages, and hiding filters that were missing.
+- Filters: offer exactly the query parameters openapi.json lists for that report: department, team, employee, client,
+  project, status, priority, from and to. Send ids. Several values of status or priority are separated by commas.
+  Filling the team list: GET /teams?department_id=. A 403 on team_id means the person may not see that team.
+- Sorting: clicking a column header sends sort=<column> and order=asc|desc and goes back to page 1. Make a header
+  clickable only if its column is in the enum of the sort parameter in openapi.json.
+- Paging: always send page and pageSize. Rows are in data.rows (GET /submissions/status and /work-logs: data), paging
+  in meta. Show totals from data.totals, data.total_hours or meta. Never add up the rows of a page.
+- "Export CSV" repeats the same request, with the same filters, sort and order, without page, plus format=csv. Send the
+  Authorization header and save the response as a file. This now also works for /work-logs/summary and
+  /submissions/status.
+- Drill-down: when a row or data.totals has drilldown.<column>, make that number a link to a list page that loads this
+  URL (relative to the API base URL). Keep all its parameters and add only page, pageSize, sort and order. Do not build
+  these links yourself. This includes "Unassigned", "No project", "No client" and all dependency totals.
+  The path tells which list to show: /tasks, /dependencies, /work-logs, /submissions, /submissions/status or a report.
+- Data quality: a row's drilldown.count opens GET /reports/data-quality/{key}, with paging.
+- Effort: show estimated_hours, actual_hours, remaining_hours and forecast_variance_hours. With from and to also show
+  hours_in_period, labelled "Logged in this period", because the other columns cover the whole task.
+- Compliance lists only people who must report daily. Never filter Administrators out in the frontend.
+- Completion date is completed_at on tasks. Keep the existing dashboards and their drilldown links.
 ```

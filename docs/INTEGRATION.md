@@ -10,19 +10,20 @@ Backend contract for the Lovable frontend. Base URL `/api/v1`, JSON, `Authorizat
 | `LOVABLE-INSTRUCTIONS.md` | Instructions to paste into Lovable, in five steps |
 | `GAP-ANALYSIS.md` | What existed, what was missing, what changed |
 | `PHASE1-CORRECTIONS-REPORT.md` | Corrections of 23 December: what changed, deployment, rollback |
+| `REPORTING-UAT-REPORT.md` | Reporting changes before final UAT: what changed, deployment, rollback, live checks |
 | `TEST-RESULTS.md` | Automated test results |
-| `../db/010_roles_calendar_corrections.sql`, `../db/008_work_management.sql`, `../db/reset_to_base_data.sql`, `../db/diagnose_master_data.sql` | Database scripts |
+| `../db/011_daily_reporting_required.sql`, `../db/010_roles_calendar_corrections.sql`, `../db/008_work_management.sql`, `../db/reset_to_base_data.sql`, `../db/diagnose_master_data.sql` | Database scripts |
 
 ## 1. Going live, in this order
 
-**Already running a version of 23 December?** Follow `PHASE1-CORRECTIONS-REPORT.md`, section "Deployment"; the steps below are for a first installation.
+**Already running a version of 23 December?** Follow `REPORTING-UAT-REPORT.md`, section "Deployment", whichever version it is; the steps below are for a first installation.
 
 Choose one: a clean start (§1a), or keeping the current data (§1b).
 
 ### 1a. Clean start: erase everything, keep only the basic data
 
 1. **Back up the database**, for example `pg_dump "<connection>" -Fc -n tema_nexus -f before_reset.dump`. This is the only way back.
-2. Run `db/007_task_planning.sql`, `db/008_work_management.sql`, `db/009_roles_and_teams.sql` and `db/010_roles_calendar_corrections.sql` if `npm run db:check` says they are missing.
+2. Run `db/007_task_planning.sql`, `db/008_work_management.sql`, `db/009_roles_and_teams.sql`, `db/010_roles_calendar_corrections.sql` and `db/011_daily_reporting_required.sql` if `npm run db:check` says they are missing.
 3. Create your own Super Admin login: `npm run admin:create -- --email you@tema-systems.com --name "Your Name"`.
 4. Stop the API and the job worker.
 5. Run `db/reset_to_base_data.sql` unchanged. It lists what would be erased and changes nothing.
@@ -40,7 +41,7 @@ The reset refuses to run a second time, so it cannot erase live data by accident
 2. `npm run db:check` (read-only) shows which scripts were already run.
 3. `db/006_fix_dashboard_data.sql`. Puts every team in the **ERP** department and makes ERP the default for new teams (§9). It needs the `postgres` (superuser) login. If an earlier version of this file was already run, run the new one as well.
 4. `db/007_task_planning.sql`, if it has not been run.
-5. `db/008_work_management.sql`, then `db/009_roles_and_teams.sql` (roles and teams, see §4) and `db/010_roles_calendar_corrections.sql` (required by the new code). All can be run again, and the current API keeps working after them.
+5. `db/008_work_management.sql`, then `db/009_roles_and_teams.sql` (roles and teams, see §4) `db/010_roles_calendar_corrections.sql` and `db/011_daily_reporting_required.sql` (both required by the new code). All can be run again, and the current API keeps working after them.
 6. Add `APP_TIMEZONE=Asia/Kolkata` to `.env`. Without it "today" is the UTC day, which is wrong between midnight and 05:30 in India.
 7. Deploy the code (`npm ci`, which also runs `prisma generate`), restart, check `GET /health`.
 8. Give Scrum Masters their role (`PUT /employees/{id}/roles`) and their teams (`PUT /employees/{id}/scrum-teams`).
@@ -79,7 +80,7 @@ To go back, redeploy the old code. The new tables and columns can stay; the old 
 | Scrum Master | `GET` / `PUT /employees/{id}/scrum-teams` |
 | Reminders | `POST` / `GET /reminders`, `POST /tasks/{id}/escalate` |
 | Calendar | `GET` / `POST /calendar`, `DELETE /calendar/{id}` |
-| Reports | `/reports/task-ageing`, `/blockers`, `/submission-compliance`, `/effort`, `/data-quality` |
+| Reports | `/reports/task-ageing`, `/blockers`, `/submission-compliance`, `/effort`, `/data-quality`, `/data-quality/{key}` |
 
 ### Changed (existing calls keep working)
 
@@ -107,7 +108,11 @@ To go back, redeploy the old code. The new tables and columns can stay; the old 
 | `POST /tasks`, `PATCH /tasks/{id}` | `reviewer_id`. A `PATCH` that changes `team_id` is recorded as a transfer (`transfer_reason`) |
 | `POST /tasks/{id}/status` | Undefined moves now give `409 INVALID_TRANSITION`, for example Completed to Blocked, or Draft to Completed |
 | `POST /tasks/{id}/dependencies` | `reason`. A Team Lead can acknowledge before allocating someone |
-| `/reports/*` | Optional `page` / `pageSize`, then `meta` is added. Hours count on the work date. A plain `to` date includes that whole day |
+| `/reports/*` | Filters, `sort` / `order`, `drilldown` and `format=csv` (§11). Optional `page` / `pageSize`, then `meta` is added. Hours count on the work date. A plain `to` date includes that whole day |
+| `POST` / `PATCH /employees` | `daily_reporting_required` (§5). Employee responses also have `daily_reporting` |
+| `GET /submissions/missing`, `/status`, `/day`, `GET /dashboards/me`, `POST /reminders` | People who do not have to report daily: list `not_required`, status `NotRequired`, skip reason `NOT_REQUIRED`. Filters `department_id`, `employee_id` |
+| `GET /work-logs`, `/work-logs/summary`, `/submissions/status` | More filters, `sort`, `order`, `format=csv` (§11) |
+| `GET /tasks`, `GET /dependencies` | Filters used by the drill-down links (§11) |
 | `POST /teams` | Without `department_id` the team gets the default department, ERP. An inactive department is refused |
 | `GET /departments` | `is_default` marks the department to preselect |
 | `GET /me/modules` | Modules `queues`, `work_logs`, `reminders`, `calendar`; `viewable_team_ids` |
@@ -136,6 +141,7 @@ Teams: X3, Full Stack, Mobile, QA and Functional.
 | `user:update` | – | – | – | – | ✓ | ✓ | ✓ |
 | `user:deactivate` | – | – | – | – | ✓ | ✓ | ✓ |
 | `user:change_role` | – | – | – | – | ✓ | ✓ | ✓ |
+| `user:daily_reporting` | – | – | – | – | – | ✓ | ✓ |
 | `org:manage` | – | – | – | – | – | ✓ | ✓ |
 | `client:read` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `client:read_contact` | – | – | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -222,6 +228,20 @@ Day status (`GET /submissions/status`, `/submissions/day`):
 | Pending | Today, nothing yet |
 | Missing | A past working day with nothing |
 | OnLeave, Exempt, Holiday, NonWorkingDay | Nothing expected |
+| NotRequired | This person does not have to report daily, and did not |
+
+**Daily Work Reporting Required** is a value per employee, `daily_reporting_required`:
+
+| Value sent | Meaning |
+|---|---|
+| `null` (everybody at first) | The role decides. Required: Employee, Scrum Master, Team Lead, Department Head. Optional: Management, Administrator, SuperAdmin. With several roles the highest decides |
+| `true` / `false` | Required / optional for this person, whatever the role |
+
+- Only Administrators and Super Admins may set it (`user:daily_reporting`; the employees module then has the action `manage_daily_reporting`). Everyone else gets 403. Changes are audited.
+- Responses give the value in force in `daily_reporting_required`, and in `daily_reporting` the stored value (`setting`), the rule of the role (`role_default`) and where the value comes from (`source`: `role` or `employee`).
+- Somebody for whom it is optional can still submit. That shows in the lists, but does not count as expected or submitted in the compliance figures.
+- Like the weekly days off, a change also applies to past days.
+- Inactive accounts are never expected to submit.
 
 The missing list, the dashboards, the reports and the reminders all use this one calculation. Something submitted on such a day still counts as submitted. The weekly days off are one setting for all dates, so changing it also changes how past days are judged.
 
@@ -297,7 +317,7 @@ All teams belong to one department, **ERP** (confirmed 23 December 2026).
 - No department is deleted. If one ends up without teams, the script lists it. An Admin can switch it off with `PATCH /departments/{id}` and `{ "is_active": false }`.
 - Employees without a team are not changed. A Department Head without a team needs ERP as their department to see its teams.
 - An Admin can choose another active department for any team. The Super Admin can change the default with `PUT /settings/org.defaultDepartmentId`.
-- Filters: `/dashboards/department`, `/tasks`, `/teams` and `/employees` accept `department_id`. `/reports/*` filter by `team_id`. With a single department, a report without a team filter is the ERP report.
+- Filters: `/dashboards/department`, `/tasks`, `/teams` and `/employees` accept `department_id`. So does every report (§11).
 
 `GET /reports/data-quality` (Management, Admin) or `db/diagnose_master_data.sql` (read-only) lists teams without department or Team Lead, employees without team, role or manager, tasks without team, client, due date or estimate, and more. Without these values:
 
@@ -311,4 +331,36 @@ All teams belong to one department, **ERP** (confirmed 23 December 2026).
 - `GET /tasks/{id}/history` stays for existing screens; new screens should use `/timeline`.
 - "Late" means submitted after midnight of the day (business time zone). There is no separate cut-off time.
 - Leave and exemptions are recorded by the Team Lead, Management or an Administrator. There is no leave request or approval process.
-- Dashboard counts such as overdue use the database server's date.
+- Task reports of a Team Lead cover the teams they lead. Counts per employee (workload, employee summary) may include tasks these people have in other teams. The numbers are right, but the lead cannot open a task outside their view.
+
+## 11. Reports: filters, sorting, paging, export and drill-down
+
+**Scope.** Management, Administrators and Super Admins see the organisation, a Department Head the department, Team Leads and Scrum Masters their teams. A filter can only narrow this. In `/reports/*` a `team_id` outside it gives 403; in all other cases a filter outside it gives no rows. Employees have no access to `/reports/*`; `/work-logs` and `/submissions/status` show them their own data.
+
+| Report | Filters besides `team_id`, `department_id` and employee | `from` / `to` means |
+|---|---|---|
+| `/reports/tasks` | client, project, status, priority | `created` and `completed`: in the period. Open, blocked, overdue: now, for tasks created up to `to` |
+| `/reports/employee-summary`, `/client-summary`, `/task-ageing` | client, project, status, priority; ageing: `min_age_days`, `max_age_days` | Day the task was created |
+| `/reports/project-progress` | As above, and `project_status` | Day the task was created |
+| `/reports/workload` | client, project, priority | Day the task was created |
+| `/reports/effort` | client, project, status, priority, `bucket` | Tasks worked on in the period |
+| `/reports/task-history` | client, project, status, priority | Time of the change |
+| `/reports/dependencies` | client, project, priority, `status` (of the dependency) | Day it was raised |
+| `/reports/blockers` | client, project, priority, `kind` | Since when it is blocked or open |
+| `/reports/trends` | client, project, priority | The days shown, at most 366 |
+| `/reports/daily-updates`, `/submissions`, `/submission-compliance` | client, project | The days shown; compliance at most 92 |
+| `/work-logs`, `/work-logs/summary` | client, project, status, priority | Work date |
+| `/submissions/status` | client, project, `status` (of the day) | The days shown, at most 92 |
+
+- **Employee** is `employee_id` in every report. Reports about tasks also accept `assigned_to` with the same meaning.
+- **`status` and `priority`** accept several values separated by commas.
+- **`/reports/client-summary`, `/project-progress` and `/data-quality`** need `report:org`.
+- **Sorting:** `sort=<column>` and `order=asc|desc` (default `asc`). The allowed columns per report are in `openapi.json`; another one gives 422. All filtered rows are sorted first and then cut into pages. Empty values come last in both directions.
+- **Paging:** `page` and `pageSize` (at most 200). `meta.total` counts all filtered rows and `totals` adds up all of them, not one page.
+- **CSV:** `format=csv` with the same filters, sort and order returns every filtered row; `page` is ignored. It works for every report, and for `/work-logs`, `/work-logs/summary` (Hours Logged) and `/submissions/status` (Day-by-day Status).
+- **Drill-down:** rows and `totals` have `drilldown` with a link per number, for example `"open": "/tasks?project_id=…&bucket=open"`. The link is relative to the base URL and already holds the filters and the scope. Add only `page`, `pageSize`, `sort` and `order`. The number of records it returns equals the count.
+- Rows such as "Unassigned", "No project", "No client" and "No team" have links too. They use the `/tasks` filters `unassigned`, `no_project`, `no_client` and `no_team`.
+
+**Estimated against actual.** `estimated_hours` and `actual_hours` are those of the whole task, `hours_in_period` the part logged between `from` and `to`. `forecast_variance_hours` is actual plus remaining minus estimated, over tasks with an estimate; above 0 means more than planned. Hours of deleted tasks are left out of all reports.
+
+**Business day.** "Today", overdue and every day boundary follow `APP_TIMEZONE`, also inside the database.

@@ -4,6 +4,8 @@ const { z, id, idParam } = require('../../middleware/validate');
 const { paginationQuery } = require('../../utils/pagination');
 const { zEnum, zEnumList } = require('../../utils/enums');
 
+const dayOrTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })]);
+
 module.exports = {
   create: {
     params: idParam,
@@ -49,6 +51,15 @@ module.exports = {
       open: z.enum(['true', 'false']).optional(),
       overdue: z.enum(['true', 'false']).optional(),
       awaiting_allocation: z.enum(['true', 'false']).optional(),
+      department_id: id.optional(), // of the receiving team
+      allocated_employee_id: id.optional(),
+      client_id: id.optional(), // client, project and priority are those of the main task
+      project_id: id.optional(),
+      priority: zEnumList('task_priority').optional(),
+      created_from: dayOrTime.optional(),
+      created_to: dayOrTime.optional(),
+      sort: z.enum(['due_date', 'created_at', 'status', 'team', 'employee', 'task_number', 'completed_at']).default('due_date'),
+      order: z.enum(['asc', 'desc']).default('asc'),
     }),
   },
 };
