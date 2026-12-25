@@ -179,6 +179,6 @@ This is how the API runs on `tmsemx3.tema-systems.com:8012`, from `D:\TMS\TASK_M
 
 **If it does not start:** read the newest file in `src\iisnode`, or set `devErrorsEnabled="true"` for a moment and open `/health`. "Invalid environment configuration" also names the `.env` file it looked for. Set it back to `false` afterwards, because the message is visible to everybody.
 
-**New version** (the exact steps for the present one are in `REPORTING-UAT-REPORT.md`): run new `db\0XX_*.sql` files on the database first. Stop the application pool, copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`, run `npm ci --omit=dev` as above (it also regenerates the Prisma client, which a changed `prisma\schema.prisma` needs), then start the pool and open `/health`.
+**New version** (the exact steps for the present one are in `PHASE1-UAT-REPORT.md`): run new `db\0XX_*.sql` files on the database first. Stop the application pool, copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`, run `npm ci --omit=dev` as above (it also regenerates the Prisma client, which a changed `prisma\schema.prisma` needs), then start the pool and open `/health`.
 
 **Without iisnode:** run it with PM2 instead (`npm install -g pm2 pm2-windows-startup`, `pm2 start ecosystem.config.js --env production`, `pm2 save`, `pm2-startup install`) and let IIS forward to it with URL Rewrite and ARR.

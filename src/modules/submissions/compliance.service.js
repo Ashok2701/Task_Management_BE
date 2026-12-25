@@ -7,9 +7,9 @@
  *
  *   Submitted     submitted on the day itself
  *   Late          submitted on a later day
- *   InProgress    work is logged but the day has not been submitted
+ *   InProgress    today, work is logged but the day has not been submitted
  *   Pending       today, nothing yet
- *   Missing       a past working day with nothing
+ *   Missing       a past working day that was not submitted, with or without work logged
  *   OnLeave | Holiday | NonWorkingDay | Exempt   nothing expected
  *   NotRequired   this person does not have to report daily (employees.daily_reporting_required)
  */
@@ -21,7 +21,13 @@ const { businessDate } = require('../../utils/dates');
 const { effectiveRole, reportsDailyByDefault } = require('../../config/roles');
 
 const STATUSES = ['Submitted', 'Late', 'InProgress', 'Pending', 'Missing', 'OnLeave', 'Holiday', 'NonWorkingDay', 'Exempt', 'NotRequired'];
-const NOT_SUBMITTED = ['InProgress', 'Pending', 'Missing']; // expected, but not there (yet)
+/**
+ * Expected, but not there. A day can be submitted in time until it ends in the business time zone
+ * (APP_TIMEZONE); there is no earlier cut-off. So a day is pending only while it is today, with or
+ * without work logged, and missing as soon as it is over. Every count and list uses these statuses.
+ */
+const PENDING_TODAY = ['InProgress', 'Pending'];
+const NOT_SUBMITTED = [...PENDING_TODAY, 'Missing'];
 
 /**
  * SQL for "must this employee (alias e) report daily?": the value on the employee, else by role.
@@ -43,7 +49,7 @@ async function dailyStatus({ from, to, employeeIds }) {
   const ids = Prisma.join(employeeIds.map((id) => Prisma.sql`${id}::uuid`));
   const required = await requiredSql();
   const offDay = off.length ? Prisma.sql`EXTRACT(DOW FROM d.day)::int IN (${Prisma.join(off)})` : Prisma.sql`FALSE`;
-  return prisma.$queryRaw`
+  const rows = await prisma.$queryRaw`
     WITH days AS (SELECT g::date AS day FROM generate_series(${from}::date, ${to}::date, interval '1 day') g),
     logs AS (
       SELECT u.employee_id, u.work_date, COUNT(*)::int AS entries, COALESCE(SUM(u.hours_spent), 0)::float AS hours,
@@ -62,9 +68,9 @@ async function dailyStatus({ from, to, employeeIds }) {
         WHEN EXISTS (SELECT 1 FROM tema_nexus.work_calendar w WHERE w.employee_id IS NULL AND d.day BETWEEN w.date_from AND w.date_to) THEN 'Holiday'
         WHEN ${offDay} THEN 'NonWorkingDay'
         WHEN EXISTS (SELECT 1 FROM tema_nexus.work_calendar w WHERE w.employee_id = e.employee_id AND w.entry_type = 'Exemption' AND d.day BETWEEN w.date_from AND w.date_to) THEN 'Exempt'
+        WHEN d.day < ${today}::date THEN 'Missing'
         WHEN l.entries IS NOT NULL THEN 'InProgress'
-        WHEN d.day >= ${today}::date THEN 'Pending'
-        ELSE 'Missing'
+        ELSE 'Pending'
       END AS status,
       s.submission_id, s.submitted_at, ${required} AS daily_reporting_required,
       COALESCE(l.hours, 0)::float AS hours_logged, COALESCE(l.entries, 0)::int AS entry_count, COALESCE(l.tasks, 0)::int AS tasks_worked
@@ -77,17 +83,21 @@ async function dailyStatus({ from, to, employeeIds }) {
        -- days before the person had an account or first reported are not held against them
        AND d.day >= LEAST(e.created_at::date, COALESCE((SELECT MIN(x.submission_date) FROM tema_nexus.daily_submissions x WHERE x.employee_id = e.employee_id), e.created_at::date))
      ORDER BY d.day DESC, tm.team_name NULLS LAST, e.employee_name, e.employee_id`;
+  // nothing can be due yet on a day to come; planned leave and holidays are still shown
+  return rows.filter((r) => r.date <= today || ![...PENDING_TODAY, 'NotRequired'].includes(r.status));
 }
 
-/** Per-employee totals over the rows of dailyStatus(). Today only counts once it is submitted. */
+/**
+ * Per-employee totals over the rows of dailyStatus(). Today only counts as expected once it is submitted.
+ * Days of somebody who reports without having to are never expected, submitted or late.
+ */
 function summarise(rows) {
   const by = new Map();
-  const today = businessDate();
   for (const r of rows) {
     if (!by.has(r.employee_id)) {
       by.set(r.employee_id, {
         employee_id: r.employee_id, employee_name: r.employee_name, team_id: r.team_id, team_name: r.team_name,
-        expected_days: 0, submitted: 0, late: 0, missing: 0, on_leave: 0, holidays: 0, exempt: 0, hours_logged: 0, last_submission_date: null,
+        expected_days: 0, submitted: 0, late: 0, missing: 0, pending_today: 0, on_leave: 0, holidays: 0, exempt: 0, hours_logged: 0, last_submission_date: null,
       });
     }
     const e = by.get(r.employee_id);
@@ -96,10 +106,13 @@ function summarise(rows) {
     else if (r.status === 'Holiday') e.holidays += 1;
     else if (r.status === 'Exempt') e.exempt += 1;
     else if (r.status === 'Submitted' || r.status === 'Late') {
-      e.expected_days += 1;
-      e[r.status === 'Late' ? 'late' : 'submitted'] += 1;
+      if (r.daily_reporting_required) {
+        e.expected_days += 1;
+        e[r.status === 'Late' ? 'late' : 'submitted'] += 1;
+      }
       if (!e.last_submission_date || r.date > e.last_submission_date) e.last_submission_date = r.date;
-    } else if (NOT_SUBMITTED.includes(r.status) && r.date < today) {
+    } else if (PENDING_TODAY.includes(r.status)) e.pending_today += 1;
+    else if (r.status === 'Missing') {
       e.expected_days += 1;
       e.missing += 1;
     }
@@ -116,12 +129,13 @@ async function dayCounts(date, employeeIds) {
   const rows = await dailyStatus({ from: date, to: date, employeeIds });
   const n = (...s) => rows.filter((r) => s.includes(r.status) && (r.daily_reporting_required || r.status === 'NotRequired')).length;
   const submitted = n('Submitted', 'Late');
-  const missing = n(...NOT_SUBMITTED);
+  const missing = n('Missing');
+  const pending = n(...PENDING_TODAY);
   return {
-    date, expected: submitted + missing, submitted, missing,
+    date, expected: submitted + pending + missing, submitted, pending, missing,
     on_leave: n('OnLeave'), exempt: n('Exempt'), non_working: n('Holiday', 'NonWorkingDay'), not_required: n('NotRequired'),
-    missing_ids: rows.filter((r) => NOT_SUBMITTED.includes(r.status)).map((r) => r.employee_id),
+    not_submitted_ids: rows.filter((r) => NOT_SUBMITTED.includes(r.status)).map((r) => r.employee_id),
   };
 }
 
-module.exports = { requiredSql, STATUSES, NOT_SUBMITTED, dailyStatus, dayCounts, summarise };
+module.exports = { requiredSql, STATUSES, PENDING_TODAY, NOT_SUBMITTED, dailyStatus, dayCounts, summarise };

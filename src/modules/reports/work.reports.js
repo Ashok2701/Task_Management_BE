@@ -120,9 +120,9 @@ async function submissionCompliance(user, q) {
   const rows = compliance.summarise(days.filter((r) => r.daily_reporting_required));
   rows.sort((a, b) => (a.compliance_percent ?? 101) - (b.compliance_percent ?? 101) || a.employee_name.localeCompare(b.employee_name));
   const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
-  const totals = { expected_days: sum('expected_days'), submitted: sum('submitted'), late: sum('late'), missing: sum('missing'), on_leave: sum('on_leave'), exempt: sum('exempt') };
+  const totals = { expected_days: sum('expected_days'), submitted: sum('submitted'), late: sum('late'), missing: sum('missing'), pending_today: sum('pending_today'), on_leave: sum('on_leave'), exempt: sum('exempt') };
   totals.compliance_percent = totals.expected_days ? Math.round(((totals.submitted + totals.late) / totals.expected_days) * 1000) / 10 : null;
-  const links = { submitted: ['Submitted'], late: ['Late'], missing: compliance.NOT_SUBMITTED, on_leave: ['OnLeave'], holidays: ['Holiday'], exempt: ['Exempt'] };
+  const links = { submitted: ['Submitted'], late: ['Late'], missing: ['Missing'], pending_today: compliance.PENDING_TODAY, on_leave: ['OnLeave'], holidays: ['Holiday'], exempt: ['Exempt'] };
   return {
     from: q.from, to: q.to, totals,
     rows: rows.map((r) => ({

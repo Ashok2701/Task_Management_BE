@@ -40,7 +40,10 @@ Page "My day" with a date picker (not in the future).
 - Show 409 DAILY_HOURS_EXCEEDED next to the total.
 Team view (roles with submission:review): GET /submissions/status?from&to&team_id with coloured status chips and
 meta.counts as filter tabs. Hours: GET /work-logs/summary?group_by=employee|task|client|project|date.
-The status NotRequired means this person does not have to report daily: show a neutral chip, never as missing.
+The status NotRequired means this person does not have to report daily: show a neutral chip, never as missing. These
+people are now in the list with every filter; do not hide them.
+Pending and InProgress exist only for today, Missing only for past days. Show the first two as "Pending today", never as
+missing or in red.
 On a work entry: "Correct" is PATCH /tasks/{id}/updates/{updateId} with correction_reason; "History" is GET …/history.
 ```
 
@@ -82,7 +85,8 @@ acknowledge with POST /dependencies/{id}/status { "status": "Acknowledged" }.
   PUT /employees/{id}/roles { role_ids: [new primary role id], primary_role_id }. All other roles stay. Adding a role
   sends it in role_ids together with the current primary role id. Removing a secondary role needs its own button with a
   confirmation and sends its id in remove_role_ids: leaving a role out of role_ids no longer removes it. This also
-  applies to the Scrum Master teams dialog. Afterwards show kept_roles as "Still has: ...".
+  applies to the Scrum Master teams dialog. Removing the Scrum Master role also removes the person's Scrum Master teams:
+  say so in the confirmation. 400 ROLE_REQUIRED and 409 LAST_SUPER_ADMIN: show the message, nothing was changed. Afterwards show kept_roles as "Still has: ...".
 - One person can be Team Lead and Scrum Master. Use managed_team_ids and scrum_team_ids from GET /auth/me, not role.
 - Employees page (Management, Admin): when the employee has the role "Scrum Master", show a team picker:
   GET and PUT /employees/{id}/scrum-teams { team_ids }.
@@ -92,6 +96,9 @@ acknowledge with POST /dependencies/{id}/status { "status": "Acknowledged" }.
   Open and Pending verification come from open_tasks and pending_verification_tasks per team, and from summary for the
   total. Remove the extra GET /tasks requests that counted them; use the drilldown links when a number is clicked.
 - Missing list: show data.employees as it is. When is_working_day is false it is empty; show holiday or "Day off".
+  For today the list holds people who are still pending: title it "Pending today" and use pending_count. For a past day
+  title it "Missing" and use missing_count. On dashboards show daily_submissions_today.pending as "Pending today";
+  daily_submissions_today.missing is always 0 for today.
   Show on_leave, exempt and not_required as separate small lists. Never work out in the frontend who should have
   submitted.
 - Employee form: field "Daily Work Reporting Required" with three choices: "By role (required)" or "By role (optional)"
@@ -124,7 +131,12 @@ Pages for GET /reports/tasks, /dependencies, /submissions, /daily-updates, /empl
 - The server now filters, sorts, pages, exports and drills down. Remove the frontend versions: sorting only the page
   shown, building CSV files from all pages, and hiding filters that were missing.
 - Filters: offer exactly the query parameters openapi.json lists for that report: department, team, employee, client,
-  project, status, priority, from and to. Send ids. Several values of status or priority are separated by commas.
+  project, status, priority, from and to. Send ids. The employee filter is always employee_id. Never send assigned_to to
+  a report: it is an older name for the same filter. Take the label or help text from the parameter's description:
+  "Task owner" on /tasks, /task-ageing, /effort, /task-history, /client-summary, /project-progress, /client-standup;
+  "Employee" on /employee-summary, /workload, /trends; "Allocated to" on /dependencies; "Waiting on" on /blockers;
+  "Submitted by" on /submissions, /daily-updates, /submission-compliance, /submissions/status; "Logged by" on /work-logs.
+  Only the task list GET /tasks uses assigned_to, and GET /dependencies uses allocated_employee_id. Several values of status or priority are separated by commas.
   Filling the team list: GET /teams?department_id=. A 403 on team_id means the person may not see that team.
 - Sorting: clicking a column header sends sort=<column> and order=asc|desc and goes back to page 1. Make a header
   clickable only if its column is in the enum of the sort parameter in openapi.json.
@@ -140,6 +152,8 @@ Pages for GET /reports/tasks, /dependencies, /submissions, /daily-updates, /empl
 - Data quality: a row's drilldown.count opens GET /reports/data-quality/{key}, with paging.
 - Effort: show estimated_hours, actual_hours, remaining_hours and forecast_variance_hours. With from and to also show
   hours_in_period, labelled "Logged in this period", because the other columns cover the whole task.
+- Compliance and Submission days: show pending_today as its own column "Pending today", next to missing or days_missing.
+  Both have a drilldown link whose list has exactly that number of days.
 - Compliance lists only people who must report daily. Never filter Administrators out in the frontend.
 - Completion date is completed_at on tasks. Keep the existing dashboards and their drilldown links.
 ```

@@ -52,7 +52,7 @@ module.exports = {
       overdue: z.enum(['true', 'false']).optional(),
       awaiting_allocation: z.enum(['true', 'false']).optional(),
       department_id: id.optional(), // of the receiving team
-      allocated_employee_id: id.optional(),
+      allocated_employee_id: id.optional().describe('The employee the dependency is allocated to, not the owner of the main task.'),
       client_id: id.optional(), // client, project and priority are those of the main task
       project_id: id.optional(),
       priority: zEnumList('task_priority').optional(),

@@ -17,7 +17,7 @@ const taskUpdate = z.object({
 });
 
 const view = z.enum(['all', 'reporting']).optional(); // reporting: only the teams the person reports on
-const filters = { employee_id: id.optional(), team_id: id.optional(), department_id: id.optional(), client_id: id.optional(), project_id: id.optional() };
+const filters = { employee_id: id.optional().describe('The employee who submits the daily report, not the owner of the tasks worked on.'), team_id: id.optional(), department_id: id.optional(), client_id: id.optional(), project_id: id.optional() };
 
 module.exports = {
   upsert: {
@@ -56,7 +56,7 @@ module.exports = {
     }),
   },
   byId: { params: idParam },
-  day: { query: z.object({ date: dateOnly.optional(), employee_id: id.optional() }) },
+  day: { query: z.object({ date: dateOnly.optional(), employee_id: id.optional().describe('The employee whose day is shown. Default: yourself.') }) },
   status: {
     query: z
       .object({
@@ -70,7 +70,8 @@ module.exports = {
         format: z.enum(['json', 'csv']).default('json'),
         status: z.string().transform((s) => s.split(',').map((x) => x.trim())).pipe(z.array(z.enum(STATUSES)).min(1)).optional(),
       })
-      .refine((x) => !x.from || !x.to || (Date.parse(x.to) - Date.parse(x.from)) / 86400000 <= 92, 'Pick a range of at most 92 days'),
+      // the reports link here for one person, also over a longer period
+      .refine((x) => !x.from || !x.to || (Date.parse(x.to) - Date.parse(x.from)) / 86400000 <= (x.employee_id ? 3660 : 92), 'Pick a range of at most 92 days, or one employee'),
   },
-  missing: { query: z.object({ date: dateOnly.optional(), team_id: id.optional(), department_id: id.optional(), employee_id: id.optional() }) },
+  missing: { query: z.object({ date: dateOnly.optional(), team_id: id.optional(), department_id: id.optional(), employee_id: filters.employee_id }) },
 };

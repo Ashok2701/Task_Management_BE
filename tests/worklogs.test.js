@@ -189,7 +189,7 @@ describe('Daily status', () => {
   const mon = addDays(today, -((dow + 6) % 7) - 7);
   const [tue, wed, thu, fri, sat] = [1, 2, 3, 4, 5].map((n) => addDays(mon, n));
 
-  test('submitted, late, in progress, missing, leave, holiday and weekend', async () => {
+  test('submitted, late, missing with work logged, leave, holiday and weekend', async () => {
     await prisma.employees.update({ where: { employee_id: u.john.id }, data: { created_at: asDate(addDays(mon, -30)) } });
     await prisma.daily_submissions.create({ data: { employee_id: u.john.id, submission_date: asDate(mon), completed_work: 'x', submitted_at: new Date(`${mon}T15:00:00Z`), first_submitted_at: new Date(`${mon}T15:00:00Z`) } });
     await as(u.john).post('/api/v1/submissions', { submission_date: tue, completed_work: 'Late' });
@@ -200,7 +200,7 @@ describe('Daily status', () => {
 
     const r = await as(u.fsLead).get(`/api/v1/submissions/status?from=${mon}&to=${sat}&employee_id=${u.john.id}`);
     expect(r.status).toBe(200);
-    expect(Object.fromEntries(r.body.data.map((x) => [x.date, x.status]))).toEqual({ [mon]: 'Submitted', [tue]: 'Late', [wed]: 'InProgress', [thu]: 'OnLeave', [fri]: 'Holiday', [sat]: 'NonWorkingDay' });
+    expect(Object.fromEntries(r.body.data.map((x) => [x.date, x.status]))).toEqual({ [mon]: 'Submitted', [tue]: 'Late', [wed]: 'Missing', [thu]: 'OnLeave', [fri]: 'Holiday', [sat]: 'NonWorkingDay' });
     expect(r.body.meta.counts.Late).toBe(1);
 
     // editing an on-time submission later does not make it late

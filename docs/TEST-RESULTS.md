@@ -2,13 +2,14 @@
 
 Run on 23 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007`, `008`, `010` and `011`. The production database was not used.
 
-**276 of 276 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 153 are new (`reports-uat`, `phase1-corrections`, `departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
+**291 of 291 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 168 are new (`phase1-uat`, `reports-uat`, `phase1-corrections`, `departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
 
 Also checked:
 
+- The new tests of `phase1-uat` against the version before: they fail there for V1, V2, V3 and the role defects, so they do detect them.
 - `011` on a copy with data: it runs twice without error, changes no value, and the previous version passes all of its 223 tests on a database with it. So it can run before the new code.
-- The complete suite once more with `APP_TIMEZONE=Asia/Kolkata`: 274 of 276. The other two simulate the evening as 23:59 UTC, which is already the next day in India. This is the way the tests are written, not a fault in the API; reminders in Indian time are covered by `reports-uat`.
-- Large data: 50,000 tasks, 300,000 work entries, 310 employees. Every report, export and list answered; the times are in `REPORTING-UAT-REPORT.md`, section 6.
+- The complete suite once more with `APP_TIMEZONE=Asia/Kolkata`: 289 of 291. The other two simulate the evening as 23:59 UTC, which is already the next day in India. This is the way the tests are written, not a fault in the API; reminders in Indian time are covered by `reports-uat`, and the change of day by `phase1-uat`.
+- Large data (previous delivery, not repeated): 50,000 tasks, 300,000 work entries, 310 employees. Every report, export and list answered; the times are in `REPORTING-UAT-REPORT.md`, section 6.
 - `010` on a copy that already had `001` to `009`: it runs twice without error, `009` can be run again after it, and the Prisma schema matches the result exactly.
 - The version deployed before these corrections, on a database with `010`: all of its 207 tests pass, so the script can run before the new code.
 - Start under IIS, simulated on Linux: iisnode's own launcher script with Node 24, started from `src` on a socket instead of a port. The API started, answered `/health` and wrote its logs. Not tested on a real IIS server.
@@ -24,6 +25,24 @@ Also checked:
 Not tested here: the Lovable frontend (its own report covers the live server), a real IIS server including the new `httpErrors` line, your production data, and email or WhatsApp delivery.
 
 Repeat with `npm test` (needs a local PostgreSQL, see README §10).
+
+## phase1-uat.test.js (new): 15/15
+
+- ✓ V1: missing and pending › /reports/submission-compliance: every count equals its list, up to and including today
+- ✓ V1: missing and pending › /reports/submissions: every count equals its list, up to and including today
+- ✓ V1: missing and pending › missing list and dashboards tell pending and missing apart
+- ✓ V1: missing and pending › a day turns from pending to missing at midnight in the business time zone, not in UTC
+- ✓ V1: missing and pending › days to come are neither pending nor missing; planned leave is shown
+- ✓ V1: missing and pending › the link still works for a report over a whole year
+- ✓ V2: people who do not have to report › team, department, employee and no filter give the same days
+- ✓ V2: people who do not have to report › they stay out of missing, the compliance figures and reminders
+- ✓ V3: the employee filters › assigned_to gives exactly the result of employee_id wherever both exist
+- ✓ V3: the employee filters › each report means the employee its description says
+- ✓ V3: the employee filters › OpenAPI describes both filters on every report that has them
+- ✓ Roles › empty role_ids never leave an employee without a role
+- ✓ Roles › taking Scrum Master away removes the teams, whichever way it is taken
+- ✓ Roles › the last Super Admin cannot be removed, by others or by themselves
+- ✓ Roles › two Super Admins acting on each other at the same moment leave one
 
 ## reports-uat.test.js (new): 53/53
 
@@ -205,7 +224,7 @@ Repeat with `npm test` (needs a local PostgreSQL, see README §10).
 - ✓ Daily submission and work entries together › task_update_id edits one entry and must belong to that day
 - ✓ Daily submission and work entries together › entries logged elsewhere count towards the 24 hour limit, and nothing is half saved
 - ✓ Daily submission and work entries together › day view and list show the total
-- ✓ Daily status › submitted, late, in progress, missing, leave, holiday and weekend
+- ✓ Daily status › submitted, late, missing with work logged, leave, holiday and weekend
 - ✓ Daily status › who may change the calendar
 
 ## auth.test.js: 14/14

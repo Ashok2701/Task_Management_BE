@@ -10,13 +10,14 @@ Backend contract for the Lovable frontend. Base URL `/api/v1`, JSON, `Authorizat
 | `LOVABLE-INSTRUCTIONS.md` | Instructions to paste into Lovable, in five steps |
 | `GAP-ANALYSIS.md` | What existed, what was missing, what changed |
 | `PHASE1-CORRECTIONS-REPORT.md` | Corrections of 23 December: what changed, deployment, rollback |
+| `PHASE1-UAT-REPORT.md` | Last corrections before Phase 1 UAT: what changed, deployment, rollback, live checks |
 | `REPORTING-UAT-REPORT.md` | Reporting changes before final UAT: what changed, deployment, rollback, live checks |
 | `TEST-RESULTS.md` | Automated test results |
 | `../db/011_daily_reporting_required.sql`, `../db/010_roles_calendar_corrections.sql`, `../db/008_work_management.sql`, `../db/reset_to_base_data.sql`, `../db/diagnose_master_data.sql` | Database scripts |
 
 ## 1. Going live, in this order
 
-**Already running a version of 23 December?** Follow `REPORTING-UAT-REPORT.md`, section "Deployment", whichever version it is; the steps below are for a first installation.
+**Already running a version of 23 December?** Follow `PHASE1-UAT-REPORT.md`, section "Deployment", whichever version it is; the steps below are for a first installation.
 
 Choose one: a clean start (§1a), or keeping the current data (§1b).
 
@@ -95,9 +96,9 @@ To go back, redeploy the old code. The new tables and columns can stay; the old 
 | `POST /tasks/{id}/assign` | A creator without `task:assign` (Employee, Scrum Master) can make only themselves the owner, and add contributors only from their own team. Otherwise `403 ASSIGNEE_OUT_OF_SCOPE`. Team Leads and above assign as before |
 | `POST /tasks/{id}/transfer` | Naming somebody else in `assigned_to` needs `task:assign`; otherwise `403 ASSIGNEE_OUT_OF_SCOPE` and nothing changes. Without `assigned_to` the task goes to the receiving team's queue, for everyone who may transfer |
 | `GET /tasks/{id}` `permissions` | `can_assign_others`, `can_transfer_to_employee` |
-| `PUT /employees/{id}/roles` | **Keeps secondary roles.** `role_ids` are added and the primary role is replaced; other roles go only when named in `remove_role_ids`. Optional `primary_role_id`. Response has `kept_roles` |
+| `PUT /employees/{id}/roles` | **Keeps secondary roles.** `role_ids` are added and the primary role is replaced; other roles go only when named in `remove_role_ids`. At least one role stays (`400 ROLE_REQUIRED`), and one Super Admin (`409 LAST_SUPER_ADMIN`). Scrum Master teams go with the role. Optional `primary_role_id`. Response has `kept_roles` |
 | Employees, `GET /auth/me` | `roles[].is_primary`, `roles[].api_role`, `primary_role_id`; `/auth/me` and `/me/modules` also `scrum_team_ids` next to `managed_team_ids` |
-| `GET /submissions/missing` | Only people who should have submitted; empty on days off and holidays. Lists `on_leave` and `exempt`; `status` per person |
+| `GET /submissions/missing` | `missing_count` (past day) and `pending_count` (today). Only people who should have submitted; empty on days off and holidays. Lists `on_leave` and `exempt`; `status` per person |
 | `GET /submissions/status`, `/day`, `/reports/submission-compliance`, `/reports/submissions` | Status `Exempt`; `exempt`, `expected_days`, `days_missing`, `days_on_leave`, `days_exempt` |
 | `POST /calendar` | `entry_type: "Exemption"` with `employee_id` |
 | `GET /dashboards/team` | `open_tasks` and `pending_verification_tasks` per team with `drilldown`, totals in `summary`, `daily_submissions_today`. The task counts are also in `/dashboards/management` and `/dashboards/department` |
@@ -224,11 +225,13 @@ Day status (`GET /submissions/status`, `/submissions/day`):
 | Status | Meaning |
 |---|---|
 | Submitted / Late | Submitted on the day itself / on a later day. Editing afterwards does not change this |
-| InProgress | Work is logged, the day is not submitted |
+| InProgress | Today: work is logged, the day is not submitted yet |
 | Pending | Today, nothing yet |
 | Missing | A past working day with nothing |
 | OnLeave, Exempt, Holiday, NonWorkingDay | Nothing expected |
-| NotRequired | This person does not have to report daily, and did not |
+| NotRequired | This person does not have to report daily, and did not. Shown with every filter |
+
+**Pending is not missing.** A day can be submitted in time until midnight in the business time zone (`APP_TIMEZONE`). Until then it is Pending or InProgress and counts in `pending_today` or `pending_count`; after that it is Missing and counts in `missing`, `days_missing` or `missing_count`. There is no earlier cut-off: the time in `reminders.dailyUpdate` is only when the reminder goes out. A count and the list behind its link always use the same statuses. Days to come are never pending or missing.
 
 **Daily Work Reporting Required** is a value per employee, `daily_reporting_required`:
 
@@ -350,9 +353,24 @@ All teams belong to one department, **ERP** (confirmed 23 December 2026).
 | `/reports/trends` | client, project, priority | The days shown, at most 366 |
 | `/reports/daily-updates`, `/submissions`, `/submission-compliance` | client, project | The days shown; compliance at most 92 |
 | `/work-logs`, `/work-logs/summary` | client, project, status, priority | Work date |
-| `/submissions/status` | client, project, `status` (of the day) | The days shown, at most 92 |
+| `/submissions/status` | client, project, `status` (of the day) | The days shown, at most 92, or 3660 for one employee |
 
-- **Employee** is `employee_id` in every report. Reports about tasks also accept `assigned_to` with the same meaning.
+- **Employee** is `employee_id`; send this one. In reports about tasks `assigned_to` is the same filter under its earlier name and gives the identical result. If both are sent, `employee_id` is used. What it means depends on the report:
+
+| Report | `employee_id` is | `assigned_to` |
+|---|---|---|
+| `/reports/tasks`, `/task-ageing`, `/client-summary`, `/project-progress`, `/client-standup` | The present owner of the task. Contributors, creator and reviewer do not count | Same |
+| `/reports/employee-summary` | The person in the row; counts the tasks they own | Same |
+| `/reports/workload` | The person in the row; the open tasks they own, and the hours they logged themselves in the last 7 days | Same |
+| `/reports/effort` | The present owner of the task. The hours are those of everybody who worked on it | Same |
+| `/reports/task-history` | The present owner of the task, not the person who made the change | Same |
+| `/reports/dependencies` | The person the dependency is allocated to, not the owner of the main task | Same |
+| `/reports/blockers` | The person it waits for: task owner, person a dependency is allocated to, or person an issue is assigned to | Same |
+| `/reports/trends` | Tasks created and completed: tasks they own. Submissions, updates and hours: their own, on any task | Not available |
+| `/reports/daily-updates`, `/submissions`, `/submission-compliance`, `/submissions/status`, `/submissions/missing` | The person who submits the daily report | Not available |
+| `/work-logs`, `/work-logs/summary` | The person who logged the work, whoever owns the task | Not available |
+
+  Lists differ: `GET /tasks` has only `assigned_to` (the present owner), and `GET /dependencies` has `allocated_employee_id`. The drill-down links already use the right name.
 - **`status` and `priority`** accept several values separated by commas.
 - **`/reports/client-summary`, `/project-progress` and `/data-quality`** need `report:org`.
 - **Sorting:** `sort=<column>` and `order=asc|desc` (default `asc`). The allowed columns per report are in `openapi.json`; another one gives 422. All filtered rows are sorted first and then cut into pages. Empty values come last in both directions.

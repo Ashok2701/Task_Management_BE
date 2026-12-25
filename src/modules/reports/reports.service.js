@@ -147,7 +147,7 @@ async function teamDashboard(user, { team_id: teamId }) {
     prisma.task_dependencies.count({ where: { ...depTeam, allocated_employee_id: null, status: { in: OPEN_DEP }, main_task: { deleted_at: null } } }),
     prisma.task_dependencies.count({ where: { ...depTeam, status: { in: OPEN_DEP }, due_date: { lt: startOfToday() }, main_task: { deleted_at: null } } }),
   ]);
-  const { missing_ids: missingIds, ...submissionsToday } = await compliance.dayCounts(businessDate(), memberIds);
+  const { not_submitted_ids: missingIds, ...submissionsToday } = await compliance.dayCounts(businessDate(), memberIds);
   const missingToday = await prisma.employees.findMany({ where: { employee_id: { in: missingIds } }, select: employeeMini, orderBy: { employee_name: 'asc' } });
   const effort = await workloadRows(memberIds);
   const effortBy = new Map(effort.map((w) => [w.employee_id, w]));
@@ -193,7 +193,7 @@ async function managementDashboard() {
     prisma.tasks.count({ where: { deleted_at: null, status: { notIn: CLOSED } } }),
     prisma.employees.findMany({ where: { deleted_at: null, account_status: 'Active' }, select: { employee_id: true } }),
   ]);
-  const { missing_ids: _ids, ...submissionsToday } = await compliance.dayCounts(businessDate(), people.map((e) => e.employee_id));
+  const { not_submitted_ids: _ids, ...submissionsToday } = await compliance.dayCounts(businessDate(), people.map((e) => e.employee_id));
   const totals = { ...summary, open_dependencies: crossTeam.reduce((n, r) => n + r.open, 0), open_tasks: open, pending_verification_tasks: verifying };
   return {
     summary: { ...totals, task_filter: {}, drilldown: { ...drilldown(totals, {}), open_dependencies: f.link('/dependencies', { scope: 'all', open: true }) } },
@@ -350,8 +350,8 @@ async function submissionReport(user, q) {
       const e = due.get(r.employee_id);
       const at = { employee_id: r.employee_id, from: q.from, to: q.to };
       return {
-        ...r, expected_days: e?.expected_days ?? 0, days_missing: e?.missing ?? 0, days_on_leave: e?.on_leave ?? 0, days_exempt: e?.exempt ?? 0,
-        drilldown: { days_submitted: f.link('/submissions', at), days_missing: f.link('/submissions/status', { ...at, status: compliance.NOT_SUBMITTED }), hours_logged: f.link('/work-logs', at) },
+        ...r, expected_days: e?.expected_days ?? 0, days_missing: e?.missing ?? 0, pending_today: e?.pending_today ?? 0, days_on_leave: e?.on_leave ?? 0, days_exempt: e?.exempt ?? 0,
+        drilldown: { days_submitted: f.link('/submissions', at), days_missing: f.link('/submissions/status', { ...at, status: 'Missing' }), pending_today: f.link('/submissions/status', { ...at, status: compliance.PENDING_TODAY }), hours_logged: f.link('/work-logs', at) },
       };
     }),
   };

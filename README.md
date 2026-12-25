@@ -113,7 +113,7 @@ Each request goes **route → middleware (auth, RBAC, validation) → controller
 
 ### Role mapping
 
-`tema_nexus.roles.role_name` is free text. `src/config/roles.js` maps it onto seven API roles. An employee may hold several roles and has the rights of all of them; the highest decides `role`. One role is marked as the primary one (`primary_role_id`, a label only). `PUT /employees/{id}/roles` keeps secondary roles unless they are named in `remove_role_ids`. The `team_lead_employee_id` of a team is always at least TEAM_LEAD.
+`tema_nexus.roles.role_name` is free text. `src/config/roles.js` maps it onto seven API roles. An employee may hold several roles and has the rights of all of them; the highest decides `role`. One role is marked as the primary one (`primary_role_id`, a label only). `PUT /employees/{id}/roles` keeps secondary roles unless they are named in `remove_role_ids`; the last role and the last Super Admin cannot be removed, and Scrum Master teams go with the role. The `team_lead_employee_id` of a team is always at least TEAM_LEAD.
 
 | Your role_name | API role | In short |
 |---|---|---|

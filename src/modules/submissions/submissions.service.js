@@ -195,7 +195,8 @@ function reviewTeams(user, teamId) {
 }
 
 /**
- * Active employees whose submission for the date is expected and not there. Nobody is expected on
+ * Active employees whose submission for the date is expected and not there: Missing on a past day,
+ * Pending or InProgress today. Nobody is expected on
  * weekly days off and holidays; people on leave, exempt, or who do not report daily are listed separately.
  */
 async function missing(user, q) {
@@ -213,13 +214,13 @@ async function missing(user, q) {
   const status = new Map(rows.map((r) => [r.employee_id, r.status]));
   const having = (...s) => people.filter((e) => s.includes(status.get(e.employee_id)));
   const employees = having(...compliance.NOT_SUBMITTED).map((e) => ({ ...e, status: status.get(e.employee_id) }));
-  return { date, ...dayInfo, count: employees.length, employees, on_leave: having('OnLeave'), exempt: having('Exempt'), not_required: having('NotRequired') };
+  const missingCount = employees.filter((e) => e.status === 'Missing').length;
+  return { date, ...dayInfo, count: employees.length, missing_count: missingCount, pending_count: employees.length - missingCount, employees, on_leave: having('OnLeave'), exempt: having('Exempt'), not_required: having('NotRequired') };
 }
 
 /**
  * One row per employee and day with its status. Employees see their own; reviewers their teams.
- * People who do not have to report daily appear only on days they submitted, unless one employee
- * or the status NotRequired is asked for.
+ * People who do not have to report daily are included as NotRequired, whatever filter is used.
  */
 async function status(user, q) {
   const from = q.from || q.to || businessDate();
@@ -237,7 +238,6 @@ async function status(user, q) {
     select: { employee_id: true },
   });
   let rows = await compliance.dailyStatus({ from, to, employeeIds: people.map((p) => p.employee_id) });
-  if (!q.employee_id && !q.status?.includes('NotRequired')) rows = rows.filter((r) => r.status !== 'NotRequired');
   const counts = {};
   for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
   if (q.status) rows = rows.filter((r) => q.status.includes(r.status));

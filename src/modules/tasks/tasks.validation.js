@@ -45,7 +45,7 @@ module.exports = {
       client_id: id.optional(),
       project_id: id.optional(),
       team_id: id.optional(),
-      assigned_to: id.optional(),
+      assigned_to: id.optional().describe('The employee who owns the task now. Contributors do not count. This list has no employee_id parameter; the drilldown links of the reports use assigned_to here.'),
       created_by: id.optional(),
       reviewer_id: id.optional(),
       is_blocked: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),

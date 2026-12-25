@@ -50,6 +50,22 @@ function assertDailyReporting(actor, data) {
   }
 }
 
+const isSuperAdmin = (employeeRoles) => employeeRoles.some((r) => effectiveRole([r.role.role_name]) === 'SUPER_ADMIN');
+
+/**
+ * Somebody must always be able to act as Super Admin. Call inside the transaction, after a change
+ * that took this away from somebody. The lock lets two such changes wait for each other, so two Super Admins cannot remove one another.
+ */
+async function assertSuperAdminLeft(tx) {
+  const holders = await tx.employee_roles.findMany({
+    where: { employee: { account_status: 'Active', deleted_at: null, employee_credentials: { isNot: null } } },
+    select: { role: { select: { role_name: true } } },
+  });
+  if (!isSuperAdmin(holders)) throw ApiError.conflict('At least one active Super Admin with a login must remain', undefined, 'LAST_SUPER_ADMIN');
+}
+const lockSuperAdmins = (tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('tema_nexus.super_admins'))`;
+const rolesOf = (tx, id) => tx.employee_roles.findMany({ where: { employee_id: id }, select: { role: { select: { role_name: true } } } });
+
 async function list(actor, q) {
   const isAdmin = hasPermission(actor.role, P.USER_DEACTIVATE);
   const where = { deleted_at: null, account_status: isAdmin ? q.account_status : 'Active' };
@@ -117,9 +133,12 @@ async function update(actor, id, data, ctx) {
   assertDailyReporting(actor, data);
   if (actor.id !== id) await assertManageable(actor, id);
   if (data.account_status && actor.id === id) throw ApiError.badRequest('You cannot change your own account status');
+  const deactivates = data.account_status && data.account_status !== 'Active';
   await prisma.$transaction(async (tx) => {
+    if (deactivates) await lockSuperAdmins(tx);
     const e = await tx.employees.update({ where: { employee_id: id }, data });
-    if (data.account_status && data.account_status !== 'Active') {
+    if (deactivates) {
+      if (isSuperAdmin(await rolesOf(tx, id))) await assertSuperAdminLeft(tx);
       await tx.refresh_tokens.updateMany({ where: { employee_id: id, revoked_at: null }, data: { revoked_at: new Date() } });
     }
     await audit.record(ctx, { action: 'EMPLOYEE_UPDATE', entityType: 'employee', entityId: id, before, after: e }, tx);
@@ -130,7 +149,8 @@ async function update(actor, id, data, ctx) {
 /**
  * Changes roles without losing any by accident. role_ids are the roles the employee should have:
  * they are added, and the primary role is replaced when it is not among them. Any other role the
- * employee holds stays, and is only taken away when it is named in remove_role_ids.
+ * employee holds stays, and is only taken away when it is named in remove_role_ids. With empty
+ * role_ids nothing replaces the primary role, so it stays too. Nobody is left without a role.
  */
 async function setRoles(actor, id, { role_ids: ids, primary_role_id: primaryId, remove_role_ids: remove = [] }, ctx) {
   const wanted = [...new Set(ids)];
@@ -141,19 +161,28 @@ async function setRoles(actor, id, { role_ids: ids, primary_role_id: primaryId, 
   if ((await prisma.roles.count({ where: { role_id: { in: wanted } } })) !== wanted.length) throw ApiError.badRequest('Role not found');
 
   const kept = await prisma.$transaction(async (tx) => {
+    await lockSuperAdmins(tx);
     // one change per employee at a time
     const [locked] = await tx.$queryRaw`SELECT employee_id FROM tema_nexus.employees WHERE employee_id = ${id}::uuid AND deleted_at IS NULL FOR UPDATE`;
     if (!locked) throw ApiError.notFound('Employee');
     const read = () => tx.employee_roles.findMany({ where: { employee_id: id }, select: { role_id: true, is_primary: true, role: { select: { role_id: true, role_name: true } } } });
     const before = await read();
     const oldPrimary = primaryRole(before);
-    const gone = before.filter((r) => remove.includes(r.role_id) || (r === oldPrimary && !wanted.includes(r.role_id)));
+    const gone = before.filter((r) => remove.includes(r.role_id) || (wanted.length && r === oldPrimary && !wanted.includes(r.role_id)));
     const extra = before.filter((r) => !wanted.includes(r.role_id) && !gone.includes(r)); // secondary roles nobody asked to remove
 
     await tx.employee_roles.deleteMany({ where: { employee_id: id, role_id: { in: gone.map((r) => r.role_id) } } });
     await tx.employee_roles.createMany({ data: wanted.map((role_id) => ({ employee_id: id, role_id, assigned_by: actor.id })), skipDuplicates: true });
 
     const now = await read();
+    if (!now.length) throw new ApiError(400, 'ROLE_REQUIRED', 'An employee must keep at least one role');
+    if (isSuperAdmin(before) && !isSuperAdmin(now)) await assertSuperAdminLeft(tx);
+    // the teams of a Scrum Master go with the role, so they do not come back unnoticed with it later
+    const isScrumMaster = (rows) => rows.some((r) => effectiveRole([r.role.role_name]) === 'SCRUM_MASTER');
+    const scrumTeamsRemoved = isScrumMaster(before) && !isScrumMaster(now)
+      ? await tx.scrum_master_teams.findMany({ where: { employee_id: id }, select: { team: { select: { team_id: true, team_name: true } } } })
+      : [];
+    if (scrumTeamsRemoved.length) await tx.scrum_master_teams.deleteMany({ where: { employee_id: id } });
     if (primaryId && !now.some((r) => r.role_id === primaryId)) throw ApiError.badRequest('primary_role_id must be one of the roles the employee has');
     const primary = primaryId
       || now.find((r) => r.is_primary)?.role_id
@@ -170,7 +199,7 @@ async function setRoles(actor, id, { role_ids: ids, primary_role_id: primaryId, 
       entityType: 'employee',
       entityId: id,
       before: { roles: names(before), primary_role: oldPrimary?.role.role_name || null },
-      after: { roles: names(now), primary_role: now.find((r) => r.role_id === primary)?.role.role_name || null, removed: names(gone), kept: names(extra) },
+      after: { roles: names(now), primary_role: now.find((r) => r.role_id === primary)?.role.role_name || null, removed: names(gone), kept: names(extra), ...(scrumTeamsRemoved.length && { scrum_teams_removed: scrumTeamsRemoved.map((t) => t.team.team_name).sort() }) },
     }, tx);
     return extra.map((r) => r.role);
   });
@@ -220,10 +249,12 @@ async function setPassword(actor, id, newPassword, ctx) {
 async function remove(actor, id, ctx) {
   if (actor.id === id) throw ApiError.badRequest('You cannot delete yourself');
   await assertManageable(actor, id);
-  await prisma.$transaction([
-    prisma.employees.update({ where: { employee_id: id }, data: { deleted_at: new Date(), account_status: 'Inactive' } }),
-    prisma.refresh_tokens.updateMany({ where: { employee_id: id, revoked_at: null }, data: { revoked_at: new Date() } }),
-  ]);
+  await prisma.$transaction(async (tx) => {
+    await lockSuperAdmins(tx);
+    await tx.employees.update({ where: { employee_id: id }, data: { deleted_at: new Date(), account_status: 'Inactive' } });
+    await tx.refresh_tokens.updateMany({ where: { employee_id: id, revoked_at: null }, data: { revoked_at: new Date() } });
+    if (isSuperAdmin(await rolesOf(tx, id))) await assertSuperAdminLeft(tx);
+  });
   await audit.record(ctx, { action: 'EMPLOYEE_DELETE', entityType: 'employee', entityId: id });
 }
 

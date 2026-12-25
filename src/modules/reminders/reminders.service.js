@@ -149,17 +149,17 @@ const SKIP_BY_STATUS = { Submitted: 'ALREADY_SUBMITTED', Late: 'ALREADY_SUBMITTE
 
 /** Rows and skipped people for "you have not submitted your daily update". */
 async function dailyUpdateRows(ids, date) {
-  const status = new Map((await compliance.dailyStatus({ from: date, to: date, employeeIds: ids })).map((r) => [r.employee_id, r.status]));
+  const status = new Map((await compliance.dailyStatus({ from: date, to: date, employeeIds: ids })).map((r) => [r.employee_id, r]));
   const rows = [];
   const skipped = [];
   for (const id of ids) {
     const s = status.get(id);
-    const reason = s ? SKIP_BY_STATUS[s] : 'NOT_EXPECTED'; // no row: the day is before the person started
+    const reason = s ? SKIP_BY_STATUS[s.status] : 'NOT_EXPECTED'; // no row: before the person started, or a day to come
     if (reason) skipped.push({ employee_id: id, reason });
     else {
       rows.push({
         recipient_id: id, event: EVENTS.SUBMISSION_MISSING, subject: date, entity_type: 'daily_submission',
-        title: `Reminder: daily update for ${date}`, message: s === 'InProgress' ? 'You have logged work but not submitted your day yet.' : 'Your daily update has not been submitted yet.',
+        title: `Reminder: daily update for ${date}`, message: s.entry_count ? 'You have logged work but not submitted your day yet.' : 'Your daily update has not been submitted yet.',
       });
     }
   }

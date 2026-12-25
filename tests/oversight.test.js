@@ -100,6 +100,7 @@ describe('Scrum Master', () => {
     expect((await as(scrum).get(`/api/v1/tasks/${T.overdue.task_id}`)).status).toBe(404);
     const sm = await prisma.roles.findFirst({ where: { role_name: 'Scrum Master' } });
     await as(u.admin).put(`/api/v1/employees/${scrum.id}/roles`, { role_ids: [sm.role_id] });
+    await as(u.admin).put(`/api/v1/employees/${scrum.id}/scrum-teams`, { team_ids: [teams.fs.team_id] }); // the teams went with the role
     expect((await as(scrum).get(`/api/v1/tasks/${T.overdue.task_id}`)).status).toBe(200);
   });
 });

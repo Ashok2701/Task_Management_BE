@@ -31,7 +31,7 @@ const updateParams = z.object({ id, updateId: id });
 const flag = z.enum(['true', 'false']).transform((v) => v === 'true').optional();
 const filters = {
   view: z.enum(['all', 'reporting']).optional(), // reporting: only the teams the person reports on, not their own work elsewhere
-  employee_id: id.optional(),
+  employee_id: id.optional().describe('The employee who logged the work, whoever owns the task.'),
   team_id: id.optional(),
   department_id: id.optional(),
   task_id: id.optional(),

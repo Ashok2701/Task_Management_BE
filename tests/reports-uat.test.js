@@ -457,7 +457,7 @@ describe('Daily Work Reporting Required', () => {
     const oneDay = `from=${day}&to=${day}`;
     expect(names((await get(u.management, `/reports/submission-compliance?${oneDay}`)).data.rows)).toEqual(expected);
     expect(names((await get(u.management, `/reports/submissions?${oneDay}`)).data.rows.filter((r) => r.days_missing))).toEqual(expected);
-    expect(names((await get(u.management, all(`/submissions/status?${oneDay}`))).data)).toEqual(expected);
+    expect(names((await get(u.management, all(`/submissions/status?${oneDay}&status=Missing`))).data)).toEqual(expected);
     const preview = (await as(u.admin).post('/api/v1/reminders', { type: 'daily_update', date: day, dry_run: true })).body.data;
     expect(names(preview.sent.map((s) => s.employee))).toEqual(expected.filter((n) => n !== 'Admin'));
     return { missing, preview };
