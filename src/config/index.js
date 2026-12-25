@@ -70,9 +70,11 @@ const schema = z.object({
   TRUST_PROXY: z.string().default('false'),
 
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(500),
-  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20), // failed sign-ins and password changes
-  REFRESH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(1000), // session renewal
+  USER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(2000), // per signed-in employee
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(500), // per address, requests without a valid sign-in
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20), // failed sign-ins and password changes per account and address
+  AUTH_ADDRESS_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300), // the same per address, all accounts together
+  REFRESH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(1000), // failed session renewals per address
 
   UPLOAD_DIR: z.string().default('./uploads'),
   UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
@@ -148,8 +150,10 @@ module.exports = {
   trustProxy: trustProxy(env.TRUST_PROXY, env.PORT),
   rateLimit: {
     windowMs: env.RATE_LIMIT_WINDOW_MS,
+    userMax: env.USER_RATE_LIMIT_MAX,
     max: env.RATE_LIMIT_MAX,
     authMax: env.AUTH_RATE_LIMIT_MAX,
+    authAddressMax: env.AUTH_ADDRESS_RATE_LIMIT_MAX,
     refreshMax: env.REFRESH_RATE_LIMIT_MAX,
   },
   upload: {

@@ -1,14 +1,16 @@
 # Automated test results
 
-Run on 23 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007`, `008`, `010` and `011`. The production database was not used.
+Run on 25 December 2026 with Node 22 and PostgreSQL 16, on a test database built from the reference schema plus `db/001`, `007`, `008`, `010` and `011`. The production database was not used.
 
-**291 of 291 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 168 are new (`phase1-uat`, `reports-uat`, `phase1-corrections`, `departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
+**298 of 298 tests passed, 0 failed.** 123 existed before and still pass, with the role names updated; 175 are new (`transfer-review`, `phase1-uat`, `reports-uat`, `phase1-corrections`, `departments`, `reset`, `roles-teams`, `start`, `task-scope`, `worklogs`, `ownership` and `oversight`).
 
 Also checked:
 
+- 25, 50 and 100 people at the same time from one address (`tests/load/concurrent-users.js`): results in `PHASE1-FINAL-REPORT.md`, section 2.
+- Backup, restore and rollback on a test copy, compared with `db/verify_backup.sql`: section 5 of the same report.
 - The new tests of `phase1-uat` against the version before: they fail there for V1, V2, V3 and the role defects, so they do detect them.
 - `011` on a copy with data: it runs twice without error, changes no value, and the previous version passes all of its 223 tests on a database with it. So it can run before the new code.
-- The complete suite once more with `APP_TIMEZONE=Asia/Kolkata`: 289 of 291. The other two simulate the evening as 23:59 UTC, which is already the next day in India. This is the way the tests are written, not a fault in the API; reminders in Indian time are covered by `reports-uat`, and the change of day by `phase1-uat`.
+- The complete suite once more with `APP_TIMEZONE=Asia/Kolkata`: 296 of 298. The other two simulate the evening as 23:59 UTC, which is already the next day in India. This is the way the tests are written, not a fault in the API; reminders in Indian time are covered by `reports-uat`, and the change of day by `phase1-uat`.
 - Large data (previous delivery, not repeated): 50,000 tasks, 300,000 work entries, 310 employees. Every report, export and list answered; the times are in `REPORTING-UAT-REPORT.md`, section 6.
 - `010` on a copy that already had `001` to `009`: it runs twice without error, `009` can be run again after it, and the Prisma schema matches the result exactly.
 - The version deployed before these corrections, on a database with `010`: all of its 207 tests pass, so the script can run before the new code.
@@ -25,6 +27,13 @@ Also checked:
 Not tested here: the Lovable frontend (its own report covers the live server), a real IIS server including the new `httpErrors` line, your production data, and email or WhatsApp delivery.
 
 Repeat with `npm test` (needs a local PostgreSQL, see README §10).
+
+## transfer-review.test.js (new): 4/4
+
+- ✓ the receiving Team Lead becomes reviewer, verifies and closes
+- ✓ nobody else gains the right
+- ✓ a lead who does the work cannot sign it off as reviewer
+- ✓ open dependencies still block closing, also for the reviewer
 
 ## phase1-uat.test.js (new): 15/15
 
@@ -191,10 +200,13 @@ Repeat with `npm test` (needs a local PostgreSQL, see README §10).
 - ✓ a database that already uses the new names keeps them
 - ✓ an error at the end changes nothing
 
-## start.test.js (new): 5/5
+## start.test.js (new): 8/8
 
 - ✓ starts from src/ on a pipe, finds .env, and limits logins per caller
 - ✓ sign-in, session renewal and other calls have separate limits
+- ✓ one office address: every employee has a limit of their own
+- ✓ trying many accounts from one address is stopped
+- ✓ passwords are checked beside the main thread, also when a thread fails
 - ✓ web.config lets the error responses of the API through IIS
 - ✓ a wrong PORT and missing settings are explained, with the .env that was looked for
 - ✓ a relative UPLOAD_DIR and TRUST_PROXY=1 work from any folder

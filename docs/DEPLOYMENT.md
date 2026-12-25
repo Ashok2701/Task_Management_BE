@@ -172,13 +172,83 @@ This is how the API runs on `tmsemx3.tema-systems.com:8012`, from `D:\TMS\TASK_M
 - iisnode starts the API from `src` and passes a named pipe instead of a port. The API handles both: `.env` and a relative `UPLOAD_DIR` are looked up in the backend folder, and `PORT` in `.env` is not used.
 - iisnode starts Node with the first request. After a restart of the server or the pool, open `/health` once, so that the reminders run.
 - Reminders run inside the API (`JOBS_ENABLED=true`), and only those switched on in the settings `reminders.dailyUpdate`, `reminders.escalation` and `reminders.overdue`. All are off by default. Keep `nodeProcessCountPerApplication="1"` and **Maximum Worker Processes** `1`, or they are sent more than once.
-- With `enableXFF="true"` the API knows the caller's address. Without it, everybody shares one login limit. `TRUST_PROXY` can stay `false`; only if another proxy stands in front of IIS, set it to `2`.
+- With `enableXFF="true"` the API knows the caller's address. Without it, everybody shares the limits per address. `TRUST_PROXY` can stay `false`; only if another proxy stands in front of IIS, set it to `2`.
 - `<httpErrors existingResponse="PassThrough" />` lets the API's error messages through. Without it IIS answers with its own HTML page. To check, open `/api/v1/nope`: it must show JSON with `ROUTE_NOT_FOUND`.
 - If only `PUT` and `DELETE` calls fail with 405, WebDAV is taking them. Remove the WebDAV Publishing feature from IIS, or the WebDAVModule from this site.
-- Limits are per address and 15 minutes, each with its own counter: 20 failed sign-ins or password changes (`AUTH_RATE_LIMIT_MAX`), 1000 session renewals (`REFRESH_RATE_LIMIT_MAX`) and 500 other calls (`RATE_LIMIT_MAX`). If your people reach the server through one shared office address, raise the last one in `.env`, for example `RATE_LIMIT_MAX=20000`. An account is still locked after 5 wrong passwords.
+- Request limits, all per 15 minutes. The defaults fit an office behind one address, so none of them has to be in `.env`:
+
+  | Setting | Default | Counts |
+  |---|---|---|
+  | `USER_RATE_LIMIT_MAX` | 2000 | All calls of one signed-in employee |
+  | `RATE_LIMIT_MAX` | 500 | Calls without a valid sign-in, per address |
+  | `AUTH_RATE_LIMIT_MAX` | 20 | Failed sign-ins and password changes, per account and address |
+  | `AUTH_ADDRESS_RATE_LIMIT_MAX` | 300 | The same for all accounts together, per address. Attempts still being checked count too, so keep it above the number of people who sign in at the same moment |
+  | `REFRESH_RATE_LIMIT_MAX` | 1000 | Failed session renewals, per address |
+
+  An account is also locked for 15 minutes after 5 wrong passwords. The header `RateLimit-Policy` of any answer shows the limit in force, for example `2000;w=900`.
 
 **If it does not start:** read the newest file in `src\iisnode`, or set `devErrorsEnabled="true"` for a moment and open `/health`. "Invalid environment configuration" also names the `.env` file it looked for. Set it back to `false` afterwards, because the message is visible to everybody.
 
-**New version** (the exact steps for the present one are in `PHASE1-UAT-REPORT.md`): run new `db\0XX_*.sql` files on the database first. Stop the application pool, copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`, run `npm ci --omit=dev` as above (it also regenerates the Prisma client, which a changed `prisma\schema.prisma` needs), then start the pool and open `/health`.
+**New version** (the exact steps for the present one are in `PHASE1-FINAL-REPORT.md`): run new `db\0XX_*.sql` files on the database first. Stop the application pool, copy the new files over, keeping `.env`, `web.config`, `uploads` and `node_modules`, run `npm ci --omit=dev` as above (it also regenerates the Prisma client, which a changed `prisma\schema.prisma` needs), then start the pool and open `/health`.
 
 **Without iisnode:** run it with PM2 instead (`npm install -g pm2 pm2-windows-startup`, `pm2 start ecosystem.config.js --env production`, `pm2 save`, `pm2-startup install`) and let IIS forward to it with URL Rewrite and ARR.
+
+## 8. Backup, restore and rollback (Windows)
+
+Three things belong to a backup: the **database schema `tema_nexus`**, the folder **`uploads`** (attachments), and **`.env`** with `web.config`. Keep them together, on another machine than the server, where only administrators can read them: `.env` holds the passwords.
+
+You need `pg_dump`, `pg_restore` and `psql` of the same PostgreSQL version as the server or newer. `npm run db:check` prints the server's version. Use the host, port and account from `DATABASE_URL`. The commands ask for the password; do not write it into a script. Run them in a Command Prompt, one after the other.
+
+### 8a. Back up
+
+```bat
+set PGHOST=<host>
+set PGPORT=<port>
+set PGUSER=<account>
+set PGTZ=UTC
+set BK=D:\Backups\tema_nexus_2026-12-25
+mkdir %BK%
+
+pg_dump -d postgres -n tema_nexus -Fc -f %BK%\tema_nexus.dump
+psql -d postgres -X -A -F , -f D:\TMS\TASK_MGMT\Backend\db\verify_backup.sql -o %BK%\original.csv
+robocopy D:\TMS\TASK_MGMT\Backend\uploads %BK%\uploads /E
+copy D:\TMS\TASK_MGMT\Backend\.env %BK%\
+copy D:\TMS\TASK_MGMT\Backend\web.config %BK%\
+```
+
+Stop the application pool first, so that nobody changes data between `pg_dump` and `verify_backup.sql`; otherwise the comparison in 8b shows those changes. For a daily backup without the comparison the API can keep running.
+
+### 8b. Prove that the backup can be restored
+
+A backup counts only once it has been restored. This uses a database of its own and does not touch the live data. Do it on another PostgreSQL server if you have one.
+
+```bat
+psql -d postgres -c "CREATE DATABASE restore_check"
+psql -d restore_check -c "CREATE EXTENSION IF NOT EXISTS pgcrypto"
+pg_restore -d restore_check --no-owner --no-privileges --single-transaction %BK%\tema_nexus.dump
+psql -d restore_check -X -A -F , -f D:\TMS\TASK_MGMT\Backend\db\verify_backup.sql -o %BK%\restored.csv
+fc %BK%\original.csv %BK%\restored.csv
+```
+
+`fc` must say that there are no differences. The file holds the number of rows and a checksum of every table, every number sequence, and the number of indexes, constraints, triggers and functions. `restore_check` can be deleted afterwards. Check the name twice before you delete a database.
+
+### 8c. Roll back the program
+
+This is the normal way back, and **no data is lost**: stop the application pool, put the saved `src` folder back, start the pool, open `/health`. Earlier versions of 23 December work with the database as it is, so no script has to be undone.
+
+### 8d. Roll back the database
+
+Only if the data itself is damaged. **Everything entered after the backup is missing afterwards**, so decide this with the business. The present data is set aside, not deleted. Do not delete the database `postgres`: it is the server's own.
+
+1. Stop the application pool. Take one more backup of the present state (8a, into another folder).
+2. Set the present data aside, and restore:
+   ```bat
+   psql -d postgres -c "ALTER SCHEMA tema_nexus RENAME TO tema_nexus_before_rollback"
+   pg_restore -d postgres --no-owner --single-transaction %BK%\tema_nexus.dump
+   psql -d postgres -X -A -F , -f D:\TMS\TASK_MGMT\Backend\db\verify_backup.sql -o %BK%\after_rollback.csv
+   fc %BK%\original.csv %BK%\after_rollback.csv
+   ```
+   Use the account from `DATABASE_URL`, so that the restored tables belong to it.
+3. Put the matching `uploads` folder back, start the pool, open `/health` and sign in.
+
+If `pg_restore` fails, it leaves nothing behind. Rename the schema back (`ALTER SCHEMA tema_nexus_before_rollback RENAME TO tema_nexus`), and the state is as before.

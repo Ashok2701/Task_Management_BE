@@ -10,6 +10,7 @@ Backend contract for the Lovable frontend. Base URL `/api/v1`, JSON, `Authorizat
 | `LOVABLE-INSTRUCTIONS.md` | Instructions to paste into Lovable, in five steps |
 | `GAP-ANALYSIS.md` | What existed, what was missing, what changed |
 | `PHASE1-CORRECTIONS-REPORT.md` | Corrections of 23 December: what changed, deployment, rollback |
+| `PHASE1-FINAL-REPORT.md` | Final checks before Phase 1 approval: request limits, concurrent users, backup and rollback, deployment |
 | `PHASE1-UAT-REPORT.md` | Last corrections before Phase 1 UAT: what changed, deployment, rollback, live checks |
 | `REPORTING-UAT-REPORT.md` | Reporting changes before final UAT: what changed, deployment, rollback, live checks |
 | `TEST-RESULTS.md` | Automated test results |
@@ -17,7 +18,7 @@ Backend contract for the Lovable frontend. Base URL `/api/v1`, JSON, `Authorizat
 
 ## 1. Going live, in this order
 
-**Already running a version of 23 December?** Follow `PHASE1-UAT-REPORT.md`, section "Deployment", whichever version it is; the steps below are for a first installation.
+**Already running a version of 23 December?** Follow `PHASE1-FINAL-REPORT.md`, section "Deployment", whichever version it is; the steps below are for a first installation.
 
 Choose one: a clean start (§1a), or keeping the current data (§1b).
 
@@ -104,7 +105,7 @@ To go back, redeploy the old code. The new tables and columns can stay; the old 
 | `GET /dashboards/team` | `open_tasks` and `pending_verification_tasks` per team with `drilldown`, totals in `summary`, `daily_submissions_today`. The task counts are also in `/dashboards/management` and `/dashboards/department` |
 | `GET /tasks` | `bucket=pending_verification` (Ready for Testing or Testing) |
 | `GET` / `PUT /settings` | Open to Administrators for weekly days off and, when named, automatic reminders (§4). New keys `reminders.overdue`, `reminders.administrators` |
-| `POST /auth/login`, `/auth/refresh` | Counted separately. Only failed sign-ins count towards the sign-in limit. `429` has a `Retry-After` header |
+| Request limits | Per signed-in employee, not per office address. Only failed sign-ins and failed session renewals count towards their own limits. `429 RATE_LIMITED` with a `Retry-After` header, as before |
 | `GET /auth/me`, `GET /me/modules` | `task_create_team_ids`: teams the person may create tasks for, `null` means every team |
 | `POST /tasks`, `PATCH /tasks/{id}` | `reviewer_id`. A `PATCH` that changes `team_id` is recorded as a transfer (`transfer_reason`) |
 | `POST /tasks/{id}/status` | Undefined moves now give `409 INVALID_TRANSITION`, for example Completed to Blocked, or Draft to Completed |

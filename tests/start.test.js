@@ -46,7 +46,7 @@ beforeAll(() => {
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(app, 'node_modules'), 'junction');
   fs.writeFileSync(
     path.join(app, '.env'),
-    [`DATABASE_URL="${process.env.DATABASE_URL}"`, `JWT_ACCESS_SECRET=${'a'.repeat(40)}`, `JWT_REFRESH_SECRET=${'b'.repeat(40)}`, 'PORT=4000', 'JOBS_ENABLED=false', 'AUTH_RATE_LIMIT_MAX=2', 'REFRESH_RATE_LIMIT_MAX=3', 'RATE_LIMIT_MAX=4'].join('\n')
+    [`DATABASE_URL="${process.env.DATABASE_URL}"`, `JWT_ACCESS_SECRET=${'a'.repeat(40)}`, `JWT_REFRESH_SECRET=${'b'.repeat(40)}`, 'PORT=4000', 'JOBS_ENABLED=false', 'AUTH_RATE_LIMIT_MAX=2', 'REFRESH_RATE_LIMIT_MAX=3', 'RATE_LIMIT_MAX=4', 'USER_RATE_LIMIT_MAX=6'].join('\n')
   );
 });
 afterAll(async () => {
@@ -104,6 +104,67 @@ test('sign-in, session renewal and other calls have separate limits', async () =
   const good = (ip) => post('login', { email: users.john.email, password: PASSWORD }, ip);
   expect(await statuses(good, '10.1.0.3', 5)).toEqual([200, 200, 200, 200, 200]);
 }, 30000);
+
+test('one office address: every employee has a limit of their own', async () => {
+  const pipe = process.platform === 'win32' ? '\\\\.\\pipe\\nexus-office-test' : path.join(dir, 'office.sock');
+  const jwt = require('jsonwebtoken');
+  await resetDb();
+  const { users } = await seedOrg();
+  await start({ PORT: pipe }).ready;
+  const office = { 'x-forwarded-for': '10.2.0.1' };
+  const login = (email, password) => call(pipe, '/api/v1/auth/login', { method: 'POST', body: { email, password }, headers: office });
+  const token = async (u) => JSON.parse((await login(u.email, PASSWORD)).text).accessToken;
+  const me = (t) => call(pipe, '/api/v1/auth/me', { headers: { ...office, ...(t && { authorization: `Bearer ${t}` }) } });
+  const statuses = (list) => list.map((r) => r.status);
+  const times = (n, fn) => Promise.all(Array.from({ length: n }, fn));
+  const [john, paul] = [await token(users.john), await token(users.paul)];
+
+  // one person uses up their own limit; a colleague at the same address goes on
+  expect(statuses(await times(8, () => me(john))).sort()).toEqual([200, 200, 200, 200, 200, 200, 429, 429]);
+  const colleague = await me(paul);
+  expect([colleague.status, colleague.headers['ratelimit-policy']]).toEqual([200, '6;w=900']);
+  // signing in again, or coming from another address, does not reset it
+  expect((await me(await token(users.john))).status).toBe(429);
+  expect((await call(pipe, '/api/v1/auth/me', { headers: { authorization: `Bearer ${john}`, 'x-forwarded-for': '10.2.0.9' } })).status).toBe(429);
+  // an expired session of ours counts for the person, a forged one for the address
+  const claims = { algorithm: 'HS256', subject: users.fsLead.id, issuer: 'tema-nexus', audience: 'tema-nexus-web', expiresIn: -60 };
+  const expired = jwt.sign({ typ: 'access' }, 'a'.repeat(40), claims);
+  const forged = jwt.sign({ typ: 'access' }, 'z'.repeat(40), claims);
+  expect(statuses(await times(7, () => me(expired))).sort()).toEqual([401, 401, 401, 401, 401, 401, 429]);
+  expect(statuses(await times(5, () => me(forged))).sort()).toEqual([401, 401, 401, 401, 429]);
+  expect((await me()).status).toBe(429); // the same address without a sign-in
+  expect((await me(paul)).status).toBe(200);
+
+  // wrong passwords of one person stop only that account
+  expect(statuses([await login('nobody@test.local', 'x'), await login('nobody@test.local', 'x'), await login(' NOBODY@test.local', 'x')])).toEqual([401, 401, 429]);
+  expect(statuses(await Promise.all([users.john, users.paul, users.fsLead, users.x3Lead, users.outsider].map((u) => login(u.email, PASSWORD))))).toEqual([200, 200, 200, 200, 200]);
+}, 30000);
+
+test('trying many accounts from one address is stopped', async () => {
+  const pipe = process.platform === 'win32' ? '\\\\.\\pipe\\nexus-spray-test' : path.join(dir, 'spray.sock');
+  await start({ PORT: pipe, AUTH_ADDRESS_RATE_LIMIT_MAX: '5' }).ready;
+  const guess = async (n, ip) => (await call(pipe, '/api/v1/auth/login', { method: 'POST', body: { email: `nobody${n}@test.local`, password: 'x' }, headers: { 'x-forwarded-for': ip } })).status;
+  const out = [];
+  for (let n = 0; n < 7; n += 1) out.push(await guess(n, '10.3.0.1'));
+  expect(out).toEqual([401, 401, 401, 401, 401, 429, 429]);
+  expect(await guess(9, '10.3.0.2')).toBe(401);
+}, 30000);
+
+test('passwords are checked beside the main thread, also when a thread fails', async () => {
+  const passwords = require('../src/utils/password');
+  const hash = await passwords.hash('Right-1', 10);
+  let ticks = 0;
+  const timer = setInterval(() => { ticks += 1; }, 5);
+  const checks = await Promise.all(Array.from({ length: 12 }, (_, i) => passwords.compare(i % 2 ? 'Right-1' : 'Wrong-1', hash)));
+  clearInterval(timer);
+  expect(checks).toEqual(Array.from({ length: 12 }, (_, i) => i % 2 === 1));
+  expect(ticks).toBeGreaterThan(5); // the main thread went on meanwhile
+  const running = Array.from({ length: 8 }, () => passwords.compare('Right-1', hash));
+  await Promise.all(passwords._threads.map((t) => t.worker.terminate()));
+  expect(await Promise.all(running)).toEqual(Array(8).fill(true));
+  expect(await passwords.compare('Right-1', hash)).toBe(true);
+  await expect(passwords.compare('x', null)).rejects.toThrow();
+});
 
 test('web.config lets the error responses of the API through IIS', () => {
   const xml = fs.readFileSync(path.join(ROOT, 'deploy/web.config'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');

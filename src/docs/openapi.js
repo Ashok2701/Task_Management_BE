@@ -82,8 +82,8 @@ const CREATED = 'from / to: the day the task was created. ';
 
 const R = [
   // Auth
-  ['post', '/auth/login', 'Auth', 'Sign in with email & password', { v: V.auth.login, auth: false, ok: 200, example: 'login', desc: 'Rate limited per address (only failed attempts count). Locks the account (423 ACCOUNT_LOCKED) after LOGIN_MAX_FAILED wrong passwords. Returns tokens, the employee, the mapped API role, managed team ids and the permission list for UI gating.' }],
-  ['post', '/auth/refresh', 'Auth', 'Rotate refresh token', { v: V.auth.refresh, auth: false, desc: 'Has its own, higher rate limit. On 429 keep the session and retry after Retry-After seconds. Each refresh token is single-use. Re-using a rotated token revokes all sessions (TOKEN_REUSED).' }],
+  ['post', '/auth/login', 'Auth', 'Sign in with email & password', { v: V.auth.login, auth: false, ok: 200, example: 'login', desc: 'Only failed attempts are limited: per account and address, and per address for all accounts together. Locks the account (423 ACCOUNT_LOCKED) after LOGIN_MAX_FAILED wrong passwords. Returns tokens, the employee, the mapped API role, managed team ids and the permission list for UI gating.' }],
+  ['post', '/auth/refresh', 'Auth', 'Rotate refresh token', { v: V.auth.refresh, auth: false, desc: 'Has its own rate limit per address, in which only failed renewals count. On 429 keep the session and retry after Retry-After seconds. Each refresh token is single-use. Re-using a rotated token revokes all sessions (TOKEN_REUSED).' }],
   ['post', '/auth/logout', 'Auth', 'Revoke a refresh token (or all sessions when omitted)', { v: V.auth.logout, ok: 204 }],
   ['get', '/auth/me', 'Auth', 'Current employee, role, managed teams, permissions and modules', {}],
   ['get', '/me/modules', 'Auth', 'Modules the frontend should load for this employee: path, scope (own/team/department/organisation) and allowed actions', {}],

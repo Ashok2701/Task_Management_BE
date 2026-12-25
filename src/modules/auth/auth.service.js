@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const passwords = require('../../utils/password');
 const jwt = require('jsonwebtoken');
 const config = require('../../config');
 const prisma = require('../../config/prisma');
@@ -17,7 +18,7 @@ const { taskCreateTeamIds } = require('../../utils/scope');
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', 10);
 
-const hashPassword = (plain) => bcrypt.hash(plain, config.bcryptRounds);
+const hashPassword = (plain) => passwords.hash(plain, config.bcryptRounds);
 
 function signAccessToken(employeeId, role) {
   return jwt.sign({ role, typ: 'access' }, config.jwt.accessSecret, {
@@ -65,7 +66,7 @@ async function login({ email, password }, ctx) {
   if (cred?.locked_until && cred.locked_until > new Date()) {
     throw new ApiError(423, 'ACCOUNT_LOCKED', 'Too many failed attempts. Try again later.');
   }
-  const ok = await bcrypt.compare(password, cred ? cred.password_hash : DUMMY_HASH);
+  const ok = await passwords.compare(password, cred ? cred.password_hash : DUMMY_HASH);
   const active = emp && emp.account_status === 'Active' && !emp.deleted_at;
   if (!emp || !cred || !ok || !active) {
     if (cred && !ok) {
@@ -150,7 +151,7 @@ async function setPassword(employeeId, newPassword, tx = prisma) {
 
 async function changePassword(employeeId, { currentPassword, newPassword }, ctx) {
   const cred = await prisma.employee_credentials.findUnique({ where: { employee_id: employeeId } });
-  if (!cred || !(await bcrypt.compare(currentPassword, cred.password_hash))) {
+  if (!cred || !(await passwords.compare(currentPassword, cred.password_hash))) {
     throw ApiError.unauthorized('Current password is incorrect', 'INVALID_CREDENTIALS');
   }
   await setPassword(employeeId, newPassword);

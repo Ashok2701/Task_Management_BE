@@ -263,7 +263,7 @@ John (Full Stack) owns TSK-…42 ──POST /tasks/{id}/dependencies { allocated
 | 413 / 415 | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE` | Uploads |
 | 422 | `VALIDATION_ERROR` | Schema validation |
 | 423 | `ACCOUNT_LOCKED` | Too many wrong passwords (`LOGIN_MAX_FAILED`, `LOGIN_LOCK_MINUTES`) |
-| 429 | `RATE_LIMITED` | Too many requests from one address. Failed sign-ins, session renewals and all other calls are counted separately; `Retry-After` gives the seconds to wait |
+| 429 | `RATE_LIMITED` | Too many requests from one signed-in employee, or from one address without a sign-in. Failed sign-ins and failed session renewals are counted separately; `Retry-After` gives the seconds to wait |
 
 ---
 
